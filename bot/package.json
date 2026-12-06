@@ -1,0 +1,24 @@
+{
+  "name": "team7ds-bot",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Bot do Discord da 7DS E-SPORTS: executa as tarefas da API (cargos, mensagens, expulsão de convidado reprovado) e o comando /vincular.",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.0",
+    "tsx": "^4.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.0"
+  }
+}

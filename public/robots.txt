@@ -1,0 +1,8 @@
+# 7DS E-SPORTS — o que os buscadores podem ler.
+# As áreas privadas (login, painel e gestão) ficam liberadas para leitura de propósito: assim o buscador vê a marca
+# "noindex" delas (cabeçalho X-Robots-Tag em _headers e meta robots no site) e não as mostra nos resultados.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://team7ds.pages.dev/sitemap.xml

@@ -1,0 +1,6 @@
+# Copie para .dev.vars (ignorado pelo Git) e troque por valores aleatórios próprios.
+PEPPER=
+SHEETS_HMAC_SECRET=
+BOT_API_KEY=
+# Opcional; sem isto a planilha fica "Não configurada".
+SHEETS_WEBAPP_URL=

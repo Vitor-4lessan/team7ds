@@ -1,0 +1,18 @@
+{
+  "_comentario": "Copie para discord-ids.json (ignorado pelo Git) e troque TODOS os REPLACE_ME por IDs reais. Ative o modo desenvolvedor no Discord > clique direito > Copiar ID.",
+  "roles": {
+    "community": "REPLACE_ME (cargo 👥 | Membros / 7DS geral)",
+    "clan": "REPLACE_ME (cargo do clã)",
+    "admins": "REPLACE_ME (cargo ADMINISTRADORES)",
+    "recruitment": ["REPLACE_ME", "REPLACE_ME", "REPLACE_ME", "REPLACE_ME", "REPLACE_ME"]
+  },
+  "divisions": {
+    "1": { "memberRoleId": "REPLACE_ME", "subadminRoleId": "REPLACE_ME", "chatChannelId": "REPLACE_ME" }
+  },
+  "channels": {
+    "clanWelcome": "REPLACE_ME",
+    "adminChat": "REPLACE_ME",
+    "staffNotice": "REPLACE_ME",
+    "techLog": "REPLACE_ME"
+  }
+}

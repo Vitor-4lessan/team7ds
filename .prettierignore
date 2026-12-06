@@ -6,3 +6,5 @@ migrations
 package-lock.json
 sheets
 e2e-results
+
+docs

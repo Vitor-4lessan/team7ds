@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "team7ds",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-26",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "team7ds-db",
+      // Troque pelo database_id mostrado por `npx wrangler d1 create team7ds-db`.
+      // O valor abaixo só serve para desenvolvimento local.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Site (React) entregue pelo mesmo Worker: arquivos estáticos, com SPA fallback; /api/* sempre vai ao Worker.
+  // O diretório dos arquivos é definido pelo @cloudflare/vite-plugin (saída do `vite build`).
+  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "triggers": { "crons": ["*/5 * * * *", "1,6,11,16,21,26,31,36,41,46,51,56 * * * *", "0 6 * * *"] },
+  "observability": { "enabled": true },
+}

@@ -1,0 +1,8 @@
+dist
+.wrangler
+node_modules
+backups
+migrations
+package-lock.json
+sheets
+e2e-results

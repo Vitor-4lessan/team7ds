@@ -34,7 +34,7 @@ function useRouteFocus(): string {
     const t = setTimeout(() => {
       const target = document.querySelector<HTMLElement>("main h1") ?? document.getElementById("conteudo");
       target?.focus({ preventScroll: true });
-      setAnnounce(`Página: ${document.title.replace(/ — 7DS E-SPORTS$/, "")}`);
+      setAnnounce(`Página: ${document.title.replace(/^7DS E-SPORTS — /, "")}`);
     }, 260);
     return () => clearTimeout(t);
   }, [pathname]);

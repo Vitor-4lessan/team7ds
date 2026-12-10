@@ -1,5 +1,11 @@
 import { Hono } from "hono";
-import { applicationApiSchema, choosePlatformSchema, listQuerySchema, loginApiSchema } from "../../../shared/schemas";
+import {
+  addContactSchema,
+  applicationApiSchema,
+  choosePlatformSchema,
+  listQuerySchema,
+  loginApiSchema,
+} from "../../../shared/schemas";
 import { queryFirst } from "../../db/raw";
 import { sqlf } from "../../db/sqlf";
 import type { AppEnv } from "../../env";
@@ -73,6 +79,13 @@ accountRoutes.post("/me/evaluation/platform", permit("session"), async (c) => {
 
 accountRoutes.post("/me/evaluation/joined", permit("session"), async (c) => {
   await svc.markJoined(c.env.DB, requireAuth(c));
+  return c.json(OK);
+});
+
+// Incluir depois o contato que faltava (senha confirmada; só membro).
+accountRoutes.post("/me/contact", permit("session"), async (c) => {
+  const body = await readBody(c, addContactSchema);
+  await svc.addContact(c.env, requireAuth(c), body);
   return c.json(OK);
 });
 

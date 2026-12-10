@@ -219,10 +219,9 @@ describe("links e configurações", () => {
   it("configurações: patch vazio, campo desconhecido e canal inválido recusados; texto até 500", () => {
     expect(settingsPatchSchema.safeParse({}).success).toBe(false);
     expect(settingsPatchSchema.safeParse({ nope: true }).success).toBe(false);
-    expect(settingsPatchSchema.safeParse({ welcomeChannelId: "123" }).success).toBe(false);
-    expect(settingsPatchSchema.safeParse({ welcomeChannelId: "123456789012345678" }).success).toBe(true);
-    expect(settingsPatchSchema.safeParse({ welcomeText: "a".repeat(LIMITS.welcomeTextMax) }).success).toBe(true);
-    expect(settingsPatchSchema.safeParse({ welcomeText: "a".repeat(LIMITS.welcomeTextMax + 1) }).success).toBe(false);
+    // a configuração manual de boas-vindas foi removida: as chaves antigas são recusadas
+    expect(settingsPatchSchema.safeParse({ welcomeChannelId: "123456789012345678" }).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ welcomeText: "oi" }).success).toBe(false);
   });
 
   it("mover integrantes: ao menos um, sem repetidos, no máximo o limite do D1", () => {

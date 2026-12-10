@@ -4,6 +4,7 @@ import type { ModMemberItem } from "@shared/api-types";
 import { MEMBER_FLAGS, MEMBER_STATUSES, type MemberFlag, type MemberStatus } from "@shared/constants";
 import { ChoiceGroup } from "@/components/common/ChoiceGroup";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { FormField } from "@/components/common/FormField";
 import { DataTable, type Column } from "@/components/common/DataTable";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge, StatusBadge } from "@/components/common/StatusBadge";
@@ -24,6 +25,7 @@ import {
   useModMembers,
   useRequestBan,
   useRequestTransfer,
+  useChangeMemberDiscord,
   useSetFlags,
 } from "@/features/mod/hooks";
 import { ApiError } from "@/lib/errors";
@@ -36,6 +38,8 @@ import { usePageTitle } from "@/lib/page";
 type Filter = MemberStatus | "ALL";
 
 interface Pending {
+  /** Abre um diálogo próprio (com campos) em vez do diálogo de confirmação padrão. */
+  open?: () => void;
   title: string;
   summary: ReactNode;
   confirm: string;
@@ -69,6 +73,10 @@ export default function MembersPage() {
   const status = useMemberStatus();
   const admin = useMemberAdmin();
   const flags = useSetFlags();
+  const changeDiscord = useChangeMemberDiscord();
+  const [discordFor, setDiscordFor] = useState<ModMemberItem | null>(null);
+  const [dDisplay, setDDisplay] = useState("");
+  const [dUser, setDUser] = useState("");
   const banReq = useRequestBan();
   const transfer = useRequestTransfer();
   const integration = useConfirmMemberIntegration();
@@ -148,6 +156,20 @@ export default function MembersPage() {
         confirm: "Tirar Administrador",
         variant: "outline",
         run: () => admin.mutateAsync({ id: m.id, admin: false }),
+      });
+    // Troca de Discord: a pessoa avisa a administração; quem pode (Fundador, Admin ou Subadmin da divisão) grava o novo Discord.
+    if (isMember && canFlags(m) && (!staffTarget || isFounder))
+      items.push({
+        title: `Trocar o Discord de ${name}?`,
+        summary: "",
+        confirm: "Trocar Discord",
+        variant: "outline",
+        run: () => Promise.resolve(),
+        open: () => {
+          setDDisplay("");
+          setDUser("");
+          setDiscordFor(m);
+        },
       });
     if (m.integrationStatus === "PENDING" && canFlags(m))
       items.push({
@@ -252,7 +274,8 @@ export default function MembersPage() {
                   key={it.title}
                   onSelect={() => {
                     actionsOf.current = m.id;
-                    setPending(it);
+                    if (it.open) it.open();
+                    else setPending(it);
                   }}
                 >
                   {it.confirm}
@@ -336,6 +359,49 @@ export default function MembersPage() {
         hasMore={!!list.hasNextPage}
         loadingMore={list.isFetchingNextPage}
         onLoadMore={() => void list.fetchNextPage()}
+      />
+      <ConfirmDialog
+        open={discordFor !== null}
+        onOpenChange={(o) => !o && setDiscordFor(null)}
+        title={`Trocar o Discord de ${discordFor?.code ?? ""} · ${discordFor?.nick ?? ""}?`}
+        summary={
+          <div className="space-y-3">
+            <p>
+              Grave o novo Discord que a pessoa informou. Se já houver Discord vinculado, o bot remove os cargos
+              internos e o vínculo é desfeito; depois a própria pessoa gera um código novo no Perfil.
+            </p>
+            <FormField
+              id="novo-discord-nome"
+              label="Nome de exibição do Discord"
+              value={dDisplay}
+              onChange={(e) => setDDisplay(e.target.value)}
+              autoComplete="off"
+            />
+            <FormField
+              id="novo-discord-usuario"
+              label="Usuário do Discord"
+              value={dUser}
+              onChange={(e) => setDUser(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+        }
+        confirmLabel="Trocar Discord"
+        variant="outline"
+        onConfirm={() =>
+          discordFor
+            ? changeDiscord.mutateAsync({
+                id: discordFor.id,
+                discordDisplay: dDisplay.trim(),
+                discordUsername: dUser.trim(),
+              })
+            : Promise.resolve()
+        }
+        returnFocusTo={() =>
+          actionsOf.current === null
+            ? null
+            : document.querySelector<HTMLElement>(`[data-actions-for="${String(actionsOf.current)}"]`)
+        }
       />
       <ConfirmDialog
         open={pending !== null}

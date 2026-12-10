@@ -7,6 +7,7 @@ import { originCheck } from "./middleware/origin";
 import { apiHeaders, requestContext } from "./middleware/request";
 import { sessionLoader } from "./middleware/session";
 import { accountRoutes } from "./modules/account/routes";
+import { pushRoutes } from "./modules/push/routes";
 import { sheetRoutes } from "./modules/history/routes";
 import { memberRoutes } from "./modules/members/routes";
 import { notificationRoutes } from "./modules/notifications/routes";
@@ -22,6 +23,7 @@ export function createApp() {
   api.use("*", sessionLoader);
   api.get("/health", permit("public"), (c) => c.json({ ok: true }));
   api.route("/", accountRoutes);
+  api.route("/", pushRoutes);
   api.route("/", staffRoutes);
   api.route("/", memberRoutes);
   api.route("/", settingsRoutes);

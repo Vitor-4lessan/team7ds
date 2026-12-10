@@ -66,9 +66,16 @@ Todo cadastro recebe um **código público** no formato `7DS-C0001` (aparece nas
 - **Menu do cabeçalho:** o visitante vê só *Início* e *Recrutamento* (Cadastrar e Entrar ficam na própria página de recrutamento). Quem entrou vê *Início*, *Meu processo* e *Perfil* e, se tiver algum poder de gestão, também *Gestão*. O rodapé leva a Privacidade, Termos de uso e Contato.
 - **Tema e animações:** a pessoa escolhe **Claro, Escuro ou Sistema**. As animações do site (fundo, cursor, rolagem suave, transições) vêm **ligadas** para todo mundo, mesmo que o aparelho peça menos movimento; quem preferir escolhe **Reduzir animações** no menu de tema. Tema e animações são as únicas preferências guardadas no aparelho.
 - **Buscadores e prévia de links:** só as cinco páginas públicas (*Início*, *Recrutamento*, *Privacidade*, *Termos* e *Contato*) podem aparecer no Google e no Bing; *login*, *Meu processo*, *Perfil* e *Gestão* ficam fora dos resultados. Ao colar o endereço do site no WhatsApp, no Discord ou numa rede social, a prévia mostra o título, a descrição e a imagem do clã (a da página inicial, qualquer que seja a página colada).
+- **Instalar como aplicativo:** o site pode ser instalado na tela inicial (computador, Android e iPhone), abre direto no painel e abre em janela própria; é o que permite receber notificações no iPhone (seção 16.1).
 - **Se algo der errado numa tela:** em vez de uma página em branco, o site mostra "Algo deu errado" (ou "O site foi atualizado", quando saiu uma versão nova com a aba aberta), com os botões **Recarregar a página** e **Ir para o início**; nenhum detalhe interno é exibido.
 
 ---
+
+### 3.1 Contatos da conta (Discord e WhatsApp)
+
+No cadastro a pessoa escolhe **Discord ou WhatsApp** (ao menos um). Depois de **aprovada e dentro do clã** (aprovada na avaliação ou admitida direto), ela pode, no **Perfil › Contatos**, **passar a usar também o outro canal**: informa os **dois campos** do contato novo e **confirma com a senha** (no máximo 5 tentativas por hora). O site **não troca** um contato já informado. Quem informa o Discord ganha o **código de vínculo** no mesmo Perfil (o bloco de vínculo só aparece quando há Discord informado).
+
+**Troca de Discord:** a pessoa avisa a administração (**Fundador, Administrador com a permissão de marcações de membro ou Subadmin da divisão dela**, com a permissão correspondente). Quem atende abre *Gestão › Membros › Ações › Trocar Discord*, grava o novo Discord e o site **desfaz o vínculo antigo** (o bot remove os cargos internos), invalida códigos abertos e deixa a pessoa **gerar um novo código** no Perfil. Subadmin só age sobre membros da **própria divisão**; o Discord de um Administrador só o Fundador troca; o do Fundador não se troca. A planilha acompanha a mudança.
 
 ## 4. Cadastro de recrutamento
 
@@ -118,7 +125,7 @@ Só funciona **com o recrutamento aberto**. Com ele fechado, a página explica e
 
 Há um botão **Atualizar**. A tela também se atualiza ao voltar para a aba. Quem espera na fila vê a **posição** mudar.
 
-A tela **Perfil** mostra os dados da própria pessoa **somente para leitura** (identidade e situação). Para corrigir dados, a pessoa fala com a equipe.
+A tela **Perfil** reúne cinco blocos: **Identidade** e **Situação no clã** (somente leitura; para corrigir dados, a pessoa fala com a equipe), **Contatos** (seção 3.1), **Discord** (o código de vínculo, só aparece se houver Discord informado) e **Notificações no aparelho** (seção 16.1).
 
 ---
 
@@ -317,14 +324,18 @@ O bot **adiciona o que falta e remove só o que ele gerencia** (clã, administra
 
 | Mensagem | Quando | Onde |
 | :-- | :-- | :-- |
-| **Boas-vindas ao servidor** | a pessoa ganha o cargo geral | canal e texto definidos pelo Fundador (aceita `{usuario}`) |
-| **Boas-vindas ao clã** | ganha o cargo do clã | canal de boas-vindas do clã |
+| **Boas-vindas ao servidor** | a pessoa ganha o cargo de membro do servidor (os convites públicos já concedem esse cargo; vale também para quem já entra com ele) | canal de boas-vindas do servidor (ID no `discord-ids.json`; texto fixo, sem tela manual) |
+| **Boas-vindas ao clã** (2 mensagens) | ganha o cargo de membro da 7DS (aprovado na avaliação ou direto) | **dois canais**: uma mensagem em cada |
 | **Boas-vindas à divisão** | ganha o cargo da divisão | chat da divisão |
 | **Novo Administrador** | ganha o cargo de Administradores | chat dos Administradores |
-| **Novo Subadmin** | ganha o cargo de liderança | chat da divisão |
+| **Novo Subadmin** (2 mensagens) | ganha o cargo de subadmin da divisão | chat da divisão **e** chat dos subadmins |
 | **Novo cadastro** | alguém se cadastra | canal da equipe: código, apelido, UID e plataforma de contato (**nunca** nome, idade, WhatsApp ou Discord pessoal) |
 
-As mensagens saem **depois de a pessoa realmente ganhar o cargo** (quem já tinha o cargo não recebe de novo), com uma pequena pausa para o Discord terminar de propagar, e **nunca marcam `@everyone`, `@here` ou cargos**. Cada tipo tem seu **interruptor** (seção 18). O Fundador define o texto e o canal da boas-vindas ao servidor em Integrações, com **prévia**. O interruptor de "registro técnico no Discord" existe, mas **nesta versão o bot ainda não publica esse registro**; erros aparecem na tela de Integrações.
+As mensagens saem **depois de a pessoa realmente ganhar o cargo** (quem já tinha o cargo não recebe de novo), com uma pequena pausa para o Discord terminar de propagar, e **nunca marcam `@everyone`, `@here` ou cargos**. Cada tipo tem seu **interruptor** (seção 18). Os canais ficam no arquivo de IDs do bot (`discord-ids.json`) e os textos são fixos no próprio bot. O interruptor de "registro técnico no Discord" existe, mas o bot **não publica** esse registro; os erros aparecem na tela de Integrações.
+
+### 14.3.1 Estrutura da divisão no Discord
+
+Quando o Fundador **cria uma divisão** no site, o bot cria no Discord **uma categoria, dois canais (chat geral e chat de voz) e dois cargos**: um para os **membros** da divisão e outro para os **subadmins** (até dois). A categoria fica **visível só para esses dois cargos** (e para o bot), e o cargo de subadmin também ganha acesso ao **chat dos subadmins**. Os IDs criados ficam guardados no site (tabela `discord_divisions`); o bot os carrega ao iniciar. Quem é colocado na divisão recebe o cargo e a mensagem no chat da divisão; quem vira subadmin recebe o cargo e duas mensagens. **Ao apagar a divisão no site**, o bot **apaga** a categoria, os canais e os cargos que ele criou (divisões configuradas à mão no arquivo de IDs **não** são apagadas pelo bot). Desativar uma divisão **não** apaga nada no Discord. A tarefa só roda com a automação do Discord ligada.
 
 ### 14.4 Se o bot estiver fora do ar
 
@@ -371,11 +382,15 @@ Quem **recebe** é calculado **na hora**, conforme as permissões do momento; ca
 
 ---
 
+### 16.1 Notificações no aparelho (push)
+
+Além da central do site, a pessoa pode receber o aviso como **notificação do navegador** no Windows, no Android e no iPhone (neste, só com o site **instalado na tela inicial**, iOS 16.4 ou mais novo). Ativa em *Perfil › Notificações no aparelho*; depende da **permissão** dada ao navegador e vale por aparelho. Recebem **todos que já recebem aviso no site**: a equipe (avisos da central que pedem decisão) e os jogadores (por exemplo, cadastro aprovado, vaga liberada, entrada no clã). O texto é **sempre genérico** ("Você tem um aviso novo"): nada de nome, UID, contato ou motivo; os detalhes só aparecem no site, depois do login. O envio sai em até cerca de 5 minutos (no ritmo do cron) e aparelhos que deixam de responder são removidos sozinhos.
+
 ## 17. Histórico
 
 O **Histórico** mostra os acontecimentos **do mais recente ao mais antigo**, **somente leitura**, filtrável por tipo: **Cadastros · Avaliações · Membros · Sistema**.
 
-- Com a permissão de **histórico global** (e o Fundador) a pessoa vê tudo, inclusive eventos do **Sistema** (configurações, planilha, boas-vindas, permissões, desativação de divisões…).
+- Com a permissão de **histórico global** (e o Fundador) a pessoa vê tudo, inclusive eventos do **Sistema** (configurações, planilha, permissões, desativação de divisões…).
 - Com a de **histórico de pessoas**, vê só os eventos de pessoas, sem o Sistema.
 - O **Subadmin** vê o histórico dos membros e da própria divisão, se liberado.
 - O **jogador** vê, em "Meu processo", só os eventos que dizem respeito a ele e são próprios para ele.
@@ -392,18 +407,18 @@ Tela **exclusiva do Fundador**; cada seção tem o seu **Salvar** e envia **só 
 2. **Automações** (interruptores): distribuição automática em divisões · sincronização de cargos no Discord · boas-vindas ao servidor · boas-vindas ao clã · boas-vindas à divisão · aviso de novo Administrador · aviso de novo Subadmin · aviso de novo cadastro · registro técnico. *A segurança (assinaturas, limites de tentativa, Fundador único) não tem interruptor.*
 3. **Encaminhamento ao teste** — ligar/desligar o encaminhamento pelo WhatsApp e pelo Discord.
 4. **Vagas** — nome, link de convite, ordem e liga/desliga de cada uma das 10 vagas (as vagas não se criam nem se apagam).
-5. **Links oficiais** — convite do Discord e da Comunidade WhatsApp (só endereços oficiais `chat.whatsapp.com`, `discord.gg` ou `discord.com`).
+5. **Links oficiais** — convite público do Discord (o do canal **Chat-Geral**) e da Comunidade WhatsApp (só endereços oficiais `chat.whatsapp.com`, `discord.gg` ou `discord.com`). Os convites de **recrutamento** do Discord não ficam aqui nem em textos do clã: o site os entrega a cada candidato, pela vaga (item 4).
 6. **Campos visíveis ao Administrador** — ver seção 19.
 
-Na tela **Integrações** (Fundador e quem tiver permissão): estado da **planilha**, estado do **bot** e das tarefas, e as **boas-vindas** (ligar, ID do canal, texto com prévia).
+Na tela **Integrações** (Fundador e quem tiver permissão): estado da **planilha** (com o **último motivo informado** quando o Google recusa um envio) e estado do **bot** e das tarefas.
 
 ---
 
 ## 19. Dados pessoais e privacidade
 
-**Páginas institucionais (públicas, linkadas no rodapé):** **Política de Privacidade** (quais dados são coletados, para quê, com quem passam, quem acessa, por quanto tempo ficam, direitos da pessoa e a regra para jovens de 16 e 17 anos), **Termos de Uso** (cadastro, análise e teste, conta, uso aceitável, conduta e remoção, disponibilidade, responsabilidade) e **Contato** (TikTok e Instagram do clã e o Instagram do Fundador, que também desenvolve o site; nunca Discord ou WhatsApp). Os textos descrevem o que o sistema faz hoje e **precisam de revisão do dono do clã antes de publicar** (não são aconselhamento jurídico); se o sistema passar a coletar algo novo, os textos mudam junto.
+**Páginas institucionais (públicas, linkadas no rodapé):** **Política de Privacidade** (quais dados são coletados, para quê, com quem passam, quem acessa, por quanto tempo ficam, direitos da pessoa e a regra para jovens de 16 e 17 anos), **Termos de Uso** (cadastro, análise e teste, conta, uso aceitável, conduta e remoção, disponibilidade, responsabilidade) e **Contato** (o TikTok do clã e o Instagram do Fundador, que também desenvolve o site; nunca Discord ou WhatsApp). Os textos descrevem o que o sistema faz hoje e **precisam de revisão do dono do clã antes de publicar** (não são aconselhamento jurídico); se o sistema passar a coletar algo novo, os textos mudam junto.
 
-- **Visitantes** nunca veem Discord nem WhatsApp do clã nas páginas públicas: só o **TikTok** e o **Instagram**. Os links de Discord e WhatsApp só aparecem **depois** que a pessoa passa no teste.
+- **Visitantes** nunca veem Discord nem WhatsApp do clã nas páginas públicas: só o **TikTok** do clã (`@team7ds.bs`); o Instagram do Fundador aparece só na página Contato. Os links de Discord e WhatsApp só aparecem **depois** que a pessoa passa no teste.
 - **A senha** só existe no aparelho da pessoa; o site guarda apenas uma versão irreconhecível e **ninguém consegue ler a senha**, nem o Fundador.
 - **Contatos e dados pessoais** (nome, idade, Discord, WhatsApp) **não aparecem nas listas**. O **Fundador vê tudo**; o **Administrador e o Subadmin só veem os grupos de campos que o Fundador liberar** (nome, idade, Discord, WhatsApp). O que está oculto aparece como oculto, nunca como vazio.
 - **A planilha e as mensagens do Discord** só levam o mínimo necessário (seções 14 e 15).
@@ -426,7 +441,7 @@ Na tela **Integrações** (Fundador e quem tiver permissão): estado da **planil
 - **Não recupera senha** por e-mail ou SMS (não há e-mail no sistema).
 - **Não conduz o teste:** a aplicação encaminha para o grupo/canal; quem aplica o teste é a equipe.
 - **Não tem votação de liderança:** ela acontece fora do site e o Fundador só **registra** os escolhidos.
-- **Não edita o cadastro depois de enviado** (o Perfil é somente leitura).
+- **Não edita o cadastro depois de enviado**: o Perfil só deixa **completar** o contato que faltava (seção 3.1). Trocar um contato já informado é com a administração.
 - **Não lê o Discord/WhatsApp** da pessoa, não envia mensagem privada e não marca `@everyone`.
 - **Não recebe dados de volta da planilha.**
 - **Não substitui o jogo:** "está no clã dentro do jogo" e "aplicou a tag" são marcações **manuais** da equipe.

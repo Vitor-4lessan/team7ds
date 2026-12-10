@@ -1,0 +1,15 @@
+{
+  "name": "7DS E-SPORTS",
+  "short_name": "7DS",
+  "description": "Clã brasileiro de Blood Strike: recrutamento, painel do membro e gestão.",
+  "lang": "pt-BR",
+  "start_url": "/painel",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#060606",
+  "theme_color": "#060606",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

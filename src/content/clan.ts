@@ -97,16 +97,9 @@ export const SOCIAL_LINKS: ReadonlyArray<{ id: string; name: string; handle: str
   {
     id: "tiktok",
     name: "TikTok",
-    handle: "@team_7.d.s",
+    handle: "@team7ds.bs",
     note: "Clips · Highlights · Evolução",
-    href: "https://tiktok.com/@team_7.d.s/",
-  },
-  {
-    id: "instagram",
-    name: "Instagram",
-    handle: "@team_7.d.s",
-    note: "Clips · Highlights · Evolução",
-    href: "https://instagram.com/team_7.d.s/",
+    href: "https://www.tiktok.com/@team7ds.bs/",
   },
 ];
 
@@ -114,6 +107,6 @@ export const SOCIAL_LINKS: ReadonlyArray<{ id: string; name: string; handle: str
 export const FOUNDER = {
   name: "Lonely.exe",
   roles: "Fundador do clã · Desenvolvedor do site",
-  handle: "@lonely.exe",
-  href: "https://www.instagram.com/lonely.exe",
+  handle: "@vitor_4lessan",
+  href: "https://www.instagram.com/vitor_4lessan/",
 } as const;

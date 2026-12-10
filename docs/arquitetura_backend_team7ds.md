@@ -29,10 +29,10 @@ worker/
   app.ts                monta o Hono: middlewares + módulos, sob /api
   config.ts             CONFIG: sessões, login, cadastro, outbox, planilha, limpeza, cookie
   crons.ts              textos dos 3 gatilhos (iguais aos de wrangler.jsonc; conferido por teste)
-  env.ts                Bindings (DB, PEPPER, SHEETS_*, BOT_API_KEY), AuthContext, Variables
+  env.ts                Bindings (DB, PEPPER, SHEETS_*, BOT_API_KEY, VAPID_* opcionais), AuthContext, Variables
   middleware/           request (id + log), origin (CSRF), session, permit, errors
   lib/                  access, permissions (motor puro), crypto, throttle, rate-limit, ip, body, http,
-                        http-error, events, view, time, backoff
+                        http-error, events, view, time, backoff, webpush (Web Push só com WebCrypto)
   db/                   schema.ts (Drizzle), client.ts, raw.ts (lotes+guarda), sqlf.ts, errors.ts
   modules/              um diretório por assunto (routes → service → rules)
     account/            cadastro, login, logout, sessão, /me, eventos do jogador, plataforma, "já entrei"
@@ -43,15 +43,16 @@ worker/
     permissions/        padrões, exceções e grants (só Fundador)
     settings/           configurações, vagas, campos visíveis (só Fundador)
     staff/              resumo, listas, detalhe, avaliações, histórico
-    notifications/      avisos acionáveis e destinatários
+    notifications/ avisos acionáveis e destinatários
+  push/ configuração do push, inscrição e remoção de aparelhos
     history/            rotas da integração (planilha/Discord) e desvincular pelo Fundador
     discord/            fila do Discord, cargos desejados, vínculo, eventos do bot, estado
   integrations/         bot.ts (rotas do bot), sheets.ts (montadores e envio), sheet-status.ts
-  jobs/                 reconcile, outbox (planilha), cleanup
+  jobs/ reconcile, outbox (planilha), push (notificações no aparelho), cleanup
   test/                 testes no runtime Workers (workerd + D1)
   test-node/            testes em Node (SQLite real + shim do D1)
 shared/                 constants, schemas, api-types, kdf, code, event-labels (+ testes)
-migrations/             0000_init · 0001_integrity · 0002_roles_divisions_discord_notifications · 0003_events_type_idx
+migrations/             0000_init · 0001_integrity · 0002_roles_divisions_discord_notifications · 0003_events_type_idx · 0004_discord_division_structure · 0005_push
 bot/                    bot do Discord (pacote próprio, §12.2)
 sheets/                 Code.gs, appsscript.json, fake-google.ts (§12.1)
 scripts/                verificação, migrações, deploy, simulações
@@ -92,7 +93,7 @@ Datas são **inteiros em milissegundos UTC**. Valores enumerados são `TEXT` com
 | `divisions` | nome (único sem diferenciar caixa), `capacity` 1–100, `active`, `auto_allocation_enabled/order`, estado da revisão de liderança |
 | `slots` | as **10 vagas fixas** (`WHATSAPP`/`DISCORD` × posição 1–5): nome, `invite_url`, ordem, `enabled`, `state` |
 | `attempts` | tentativas de avaliação: `number`, `platform`, `state`, `slot_id`, marcas de tempo, `was_server_member_before` |
-| `settings` | **linha única** (`id = 1`): recrutamento, interruptores, links oficiais, boas-vindas, campos visíveis (JSON), `sheet_last_ok_at` |
+| `settings` | **linha única** (`id = 1`): recrutamento, interruptores, links oficiais, colunas `welcome_*` (presentes na tabela, sem uso pelo sistema), campos visíveis (JSON), `sheet_last_ok_at` |
 | `events` | histórico imutável (`type`, `scope`, `actor_id`, `player_id`, `subject_code`, `player_visible`, `detail`, `note`, `division_id`) |
 | `outbox` | fila da planilha (`ROW`, `DIVISION`, `EVENT`) |
 | `discord_outbox` | fila do Discord (`kind`, `payload`, lease, tentativas, `sequence_key`) |
@@ -127,8 +128,10 @@ O banco **recusa** o que as regras proíbem, mesmo que o código erre:
 | :-- | :-- |
 | `0000_init.sql` | tabelas do primeiro modelo |
 | `0001_integrity.sql` | guarda, capacidade, histórico imutável, outbox e **sementes**: as 10 vagas (sem link, ligadas) e a linha de `settings` (recrutamento **fechado**, links oficiais do README) |
-| `0002_roles_divisions_discord_notifications.sql` | reconstrói `players` (papéis, Fundador único, marcações, vínculo), cria permissões, subadmins, vínculo Discord, espera por divisão, banimento, notificações, fila Discord, heartbeat, gatilhos e a nova outbox. Faz backup dos filhos de `players` antes de recriar (o D1 aplica chaves estrangeiras). **Não** popula permissões: tudo nasce desligado |
+| `0002_roles_divisions_discord_notifications.sql` | reconstrói `players` (papéis, Fundador único, marcações, vínculo), cria permissões, subadmins, vínculo Discord, espera por divisão, banimento, notificações, fila Discord, heartbeat, gatilhos e a outbox da planilha. Faz backup dos filhos de `players` antes de recriar (o D1 aplica chaves estrangeiras). **Não** popula permissões: tudo nasce desligado |
 | `0003_events_type_idx.sql` | índice por tipo/divisão/data (revisão de liderança e contagem de entradas) |
+| `0004_discord_division_structure.sql` | recria `discord_outbox` com `DIVISION_CREATE` e `DIVISION_DELETE` no CHECK (o SQLite não altera CHECK; nenhuma tabela aponta para ela) e cria `discord_divisions` (IDs de categoria, canais e cargos criados pelo bot para cada divisão, sem chave estrangeira) |
+| `0005_push.sql` | cria `push_subscriptions` (um aparelho por linha; `endpoint` único e com até 600 caracteres) e `push_state` (linha única com os cursores do envio, iniciados no máximo atual: só o que surgir depois gera push) |
 
 Aplicar: `npm run db:migrate:local` / `db:migrate:remote`. Verificar do zero e sobre dados antigos: `node scripts/check-migrations.mjs`.
 
@@ -204,12 +207,12 @@ Funções puras `effectiveRole`/`effectiveFounder` (`lib/permissions.ts`): o car
 
 ### 6.6 Eventos e visibilidade
 
-`EVENT_META` (`shared/constants.ts`) define, para cada um dos **47 tipos de evento**, o **escopo** (`APPLICATION`, `EVALUATION`, `MEMBER`, `SYSTEM`) e se o **jogador** o vê (`playerVisible`). Rótulos em português: `shared/event-labels.ts` (`describeEvent` só imprime uma lista **fechada** de chaves do detalhe, nunca o JSON bruto).
+`EVENT_META` (`shared/constants.ts`) define, para cada um dos **49 tipos de evento**, o **escopo** (`APPLICATION`, `EVALUATION`, `MEMBER`, `SYSTEM`) e se o **jogador** o vê (`playerVisible`). Rótulos em português: `shared/event-labels.ts` (`describeEvent` só imprime uma lista **fechada** de chaves do detalhe, nunca o JSON bruto).
 
 - Histórico global (`viewGlobalHistory`) vê todos os escopos; `viewMemberHistory`, os de pessoas **sem** `SYSTEM`; Subadmin, o da própria divisão.
 - O gatilho `events_enqueue` copia para a planilha apenas os tipos de `SHEET_EVENT_TYPES` (§12.1).
 
-**Catálogo dos 47 tipos de evento** (escopo, visibilidade e planilha vêm de `EVENT_META` e `SHEET_EVENT_TYPES`; rótulos de `shared/event-labels.ts`):
+**Catálogo dos 49 tipos de evento** (escopo, visibilidade e planilha vêm de `EVENT_META` e `SHEET_EVENT_TYPES`; rótulos de `shared/event-labels.ts`):
 
 | Tipo | Rótulo | Escopo | Jogador vê | Vai à planilha |
 | :-- | :-- | :-- | :-- | :-- |
@@ -234,6 +237,8 @@ Funções puras `effectiveRole`/`effectiveFounder` (`lib/permissions.ts`): o car
 | `MEMBER_STATUS_CHANGED` | Situação do membro alterada | Membro | sim | sim |
 | `ROLE_CHANGED` | Cargo no site alterado | Membro | sim | sim |
 | `DIVISION_CHANGED` | Divisão alterada | Membro | sim | sim |
+| `CONTACT_ADDED` | Contato adicionado | Membro | sim | sim |
+| `DISCORD_CHANGED` | Discord trocado pela equipe | Membro | sim | sim |
 | `SETTINGS_CHANGED` | Configuração alterada | Sistema | não | não |
 | `WELCOME_RESULT` | Resultado da boas-vindas | Sistema | não | não |
 | `SHEET_FAILED` | Falha ao enviar à planilha | Sistema | não | não |
@@ -400,6 +405,7 @@ Só `permit("founder")` altera permissões, cargos de Administrador, líderes, c
 | **Corpo e tempo** | 16 KB; 10 s para ler; `PAYLOAD_TOO_LARGE`/`REQUEST_TIMEOUT` |
 | **Logs** | uma linha JSON por requisição, sem dados pessoais; erros internos só com o nome do tipo |
 | **Resposta** | `Cache-Control: no-store` em toda a API |
+| **Push** | o texto é **sempre genérico** ("Você tem um aviso novo"): nunca nome, UID, contato, divisão ou motivo; assinar exige **sessão** e conta não banida; só endereços `https` de serviço de push são aceitos; o `sw.js` só abre caminhos internos do próprio site; `public/_headers` serve `/sw.js` com `Cache-Control: no-cache` e `/manifest.webmanifest` como `application/manifest+json`; sem as chaves `VAPID_*` o recurso fica desligado |
 | **Buscadores** | `X-Robots-Tag: noindex, nofollow` em `/login`, `/painel`, `/painel/*`, `/gestao` e `/gestao/*` (`public/_headers`), somado ao `meta robots` que o site define por rota (FRONT §14); `robots.txt` bloqueia só `/api/` |
 | **Bot** | só entra por `Bearer`; as tarefas entregam o **mínimo** de dados e **nunca** contatos |
 
@@ -413,6 +419,8 @@ O que **não** tem interruptor: assinatura HMAC, CSRF, limites de tentativa e Fu
 | `SHEETS_HMAC_SECRET` | Cloudflare (Pages e cron) + Propriedades do script no Apps Script | Gere novo, grave nos **3** lugares e republique |
 | `BOT_API_KEY` | Cloudflare (Pages) + variáveis da hospedagem do bot | Gere novo, grave nos **2** lugares, republique e reinicie o bot |
 | `SHEETS_WEBAPP_URL` | Cloudflare (Pages e cron) | Implante nova versão no Apps Script, com URL nova |
+| `VAPID_PRIVATE_KEY` | Cloudflare (Pages e cron) + gerenciador de senhas | Gere um par novo com `node scripts/gen-vapid.mjs`, grave nos **2** destinos junto com a chave pública e republique; as inscrições feitas com o par anterior deixam de valer e cada pessoa reativa em *Perfil › Notificações no aparelho* |
+| `VAPID_PUBLIC_KEY` · `VAPID_SUBJECT` | Cloudflare (Pages e cron) | A chave pública pode aparecer em qualquer lugar; o *subject* é um `mailto:` ou `https:` de contato do remetente |
 | `DISCORD_TOKEN` | só na hospedagem do bot | *Discord Developer Portal → Bot → Reset Token* e atualize na hospedagem |
 | Login do `wrangler` / token de API | computador de quem publica | Revogue em *Cloudflare → My Profile → API Tokens / Sessões* |
 
@@ -440,7 +448,7 @@ Senhas: gerenciador de senhas, **uma por serviço**, 16 caracteres ou mais, nunc
 ### 9.3 Repositório e dependências
 
 1. Repositório **privado** enquanto possível. Se for público, tire o link de convite do Discord do `README.md` (qualquer pessoa entraria sem passar pelo recrutamento) e revise a pasta `docs/` por nomes, IDs e e-mails.
-2. Antes do primeiro `git add`, confira que o `.gitignore` cobre `.dev.vars`, `bot/.env`, `bot/discord-ids.json`, `backups/` e `sheets/*.xlsx`, e leia a lista do `git status`.
+2. Antes do primeiro `git add`, confira que o `.gitignore` cobre `.dev.vars`, `bot/.env`, `bot/discord-ids.json`, `backups/`, `segredos/` e `sheets/*.xlsx`, e leia a lista do `git status`.
 3. No GitHub, *Settings → Code security*: **Secret scanning**, **Push protection**, **Dependabot alerts** e **Dependabot security updates**. Em *Branches*, proteja `main` (pull request, testes verdes, sem push forçado). Quem não escreve código não recebe permissão de escrita.
 4. `npm audit` de vez em quando: o que roda em produção (`npm audit --omit=dev`) deve dar **0**; o relatório completo costuma apontar só ferramentas de desenvolvimento (wrangler/miniflare, eslint, drizzle-kit), que rodam apenas no computador. **Nunca** use `npm audit fix --force`: troca versões principais (chega a sugerir **rebaixar** o `drizzle-kit`) e pode quebrar o projeto sem aviso. Atualize pacote a pacote e confira tudo antes de publicar.
 
@@ -465,11 +473,13 @@ Senhas: gerenciador de senhas, **uma por serviço**, 16 caracteres ou mais, nunc
 | Planilha | janela da assinatura 5 min |
 | Limpeza | contadores e sessões velhas: 24 h de carência |
 | `fillSlots` | 3 retentativas por par |
-| Campos | nome 2–60; idade 16–99; nick 3–12; UID 8–12 dígitos; Discord 2–32; WhatsApp nome 2–60 e número 10–15 dígitos; nota ≤ 500; texto de boas-vindas ≤ 500; motivo de banimento 5–500 |
+| Campos | nome 2–60; idade 16–99; nick 3–12; UID 8–12 dígitos; Discord 2–32; WhatsApp nome 2–60 e número 10–15 dígitos; nota ≤ 500; motivo de banimento 5–500 |
 | Divisão | nome 2–40; capacidade 1–100 (padrão 30); máx. 80 por movimento |
 | Paginação | padrão 25, máx. 50 (`before` = cursor por id) |
 | Vínculo Discord | código de 8 caracteres do alfabeto `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`; validade 10 min; 5 gerações/h; 10 erros/h |
 | Bot | lote de 10 tarefas; lease de 2 min; offline após 90 s sem batimento |
+| Contato adicional (`POST /me/contact`) | 5 tentativas por hora por pessoa (a senha é reconfirmada) |
+| Push | até 8 aparelhos por pessoa; 15 envios por execução do cron; inscrição removida em `404`/`410` ou após 5 falhas seguidas |
 | Corpo | 16 KB; leitura em até 10 s |
 | KDF | 600.000 iterações |
 
@@ -515,25 +525,31 @@ Senhas: gerenciador de senhas, **uma por serviço**, 16 caracteres ou mais, nunc
 | `Histórico` | A–G (só acrescenta): `ID`, `UID`, `Nick`, `Tipo`, `Descrição`, `Responsável`, `Data` | — |
 
 - **Vocabulários:** `Dispositivo` = Mobile/Computador/Ambos; marcações = Sim/Não; `Cargo` = Fundador, Administrador, Subadmin, Membro, Candidato, Banido; `Estado` = texto derivado (ex.: "Cadastro pendente", "Na fila do teste", "Membro ativo - aguardando divisão", "Banido").
-- **Eventos espelhados** (`SHEET_EVENT_TYPES`, 25): cadastro (recebido, aprovado, recusado, reaberto), plataforma, fila, vaga, resultados, nova tentativa, entrou no Discord, membro criado, integração, situação, cargo, divisão, Subadmin, marcações, banimento **aprovado**, espera/alocação, vínculo/desvínculo do Discord. Permissões, configurações e eventos de sistema **não** vão.
+- **Eventos espelhados** (`SHEET_EVENT_TYPES`, 27): cadastro (recebido, aprovado, recusado, reaberto), plataforma, fila, vaga, resultados, nova tentativa, entrou no Discord, membro criado, integração, situação, cargo, divisão, Subadmin, marcações, banimento **aprovado**, espera/alocação, vínculo/desvínculo do Discord, contato adicionado e Discord trocado pela equipe. Permissões, configurações e eventos de sistema **não** vão.
 - **Limite conhecido:** sem *nonce*, um envio assinado capturado pode ser repetido por até 5 min — inofensivo porque tudo é idempotente.
 
 ### 12.2 Discord (bot por polling com lease)
 
 O **site é quem decide**; o bot **executa** (`bot/src/core/types.ts`: "o bot nunca decide regra de negócio").
 
-**Filas (`discord_outbox`)** — tipos de tarefa (`DISCORD_JOB_KINDS`): `RECONCILE_MEMBER`, `SEND_MESSAGE`, `KICK_RECRUITMENT_GUEST`, `REGISTRATION_NOTICE`, `ADMIN_ROLE_NOTICE`, `SUBADMIN_ROLE_NOTICE`. Estados: `PENDING → PROCESSING → SENT | FAILED | DEAD`. Chaves de deduplicação (`rec:<id>`, `kick:<tentativa>`, `reg:<id>`…) impedem repetição; se já há uma reconciliação **em andamento**, enfileira uma "seguinte" (`:next`).
+**Filas (`discord_outbox`)** — tipos de tarefa (`DISCORD_JOB_KINDS`): `RECONCILE_MEMBER`, `SEND_MESSAGE`, `KICK_RECRUITMENT_GUEST`, `REGISTRATION_NOTICE`, `ADMIN_ROLE_NOTICE`, `SUBADMIN_ROLE_NOTICE`, `DIVISION_CREATE`, `DIVISION_DELETE`. Estados: `PENDING → PROCESSING → SENT | FAILED | DEAD`. Chaves de deduplicação (`rec:<id>`, `kick:<tentativa>`, `reg:<id>`…) impedem repetição; se já há uma reconciliação **em andamento**, enfileira uma "seguinte" (`:next`).
 
 **Cargos desejados** (`modules/discord/roles.ts`, função pura): identificados por **chave estável** (`COMMUNITY`, `CLAN`, `ADMINS`, `DIVISION:<id>`, `SUBADMIN:<id>`), nunca pelo nome visual. Regras: tentativa ativa → `recruitment: KEEP` e nada desejado; reprovado/ausente **pelo Discord**, `NOT_MEMBER` e que **não** era do servidor antes → `REMOVE` sem restaurar o geral; senão `COMMUNITY`, e só se `ACTIVE`: `CLAN`, `DIVISION:<id>`, `ADMINS` (Administrador não Fundador), `SUBADMIN:<d>` (+ `DIVISION:<d>`) para cada divisão liderada.
 
 **Ciclo do bot** (`bot/src/core/loop.ts`):
 1. `GET /api/bot/discord/jobs?limit=10&botId=…` — o servidor **arrenda** até 10 tarefas (lease de 2 min, `leaseToken`), cada uma com **dados do momento**, mínimos e autorizados (para reconciliação: `discordUserId`, código, `desired`, `recruitment`; para aviso de cadastro: código, nome, apelido, UID, plataforma; **nunca** contatos);
-2. executa (`executor.ts`, idempotente): `reconcileMember` (chaves → IDs do `discord-ids.json`; adiciona o que falta, remove só o conjunto **gerenciado**; invariante "em recrutamento" ⇄ "👥 geral" não coexistem; confere hierarquia com `canManageRoles`), `kickRecruitmentGuest` (**só** sem nenhum cargo geral/interno e com permissão de expulsar), `sendTemplate` (boas-vindas ao servidor usa canal e texto de `GET /bot/config`; as demais usam texto padrão e canais do arquivo de IDs; menções restritas ao usuário, nunca `@everyone`/`@here`/cargos), `registrationNoticeJob`;
+2. executa (`executor.ts`, idempotente): `reconcileMember` (chaves → IDs do `discord-ids.json`; adiciona o que falta, remove só o conjunto **gerenciado**; invariante "em recrutamento" ⇄ "👥 geral" não coexistem; confere hierarquia com `canManageRoles`), `kickRecruitmentGuest` (**só** sem nenhum cargo geral/interno e com permissão de expulsar), `sendTemplate` (todas as mensagens usam texto padrão e canais do arquivo de IDs ou da divisão; menções restritas ao usuário, nunca `@everyone`/`@here`/cargos), `registrationNoticeJob`, `createDivisionJob` (categoria + 2 canais + 2 cargos; **idempotente**: reaproveita o que já existe com o mesmo nome; devolve os IDs em `result` no `complete`) e `deleteDivisionJob` (apaga categoria, canais e cargos; ignora o que já não existe);
 3. `POST …/jobs/:id/complete` ou `…/fail` **sempre com o `leaseToken`**; a falha leva um **código fixo** (`DISCORD_ERROR_CODES`: `MISSING_PERMISSIONS`, `UNKNOWN_MEMBER`, `UNKNOWN_ROLE`, `UNKNOWN_CHANNEL`, `ROLE_HIERARCHY`, `RATE_LIMITED`, `NETWORK`, `CONFIG_MISSING`, `IDENTITY_UNRESOLVED`, `DISCORD_API`, `UNKNOWN`) — **nunca texto livre**;
 4. **Erros permanentes** (`MISSING_PERMISSIONS`, `UNKNOWN_ROLE`, `UNKNOWN_CHANNEL`, `ROLE_HIERARCHY`, `CONFIG_MISSING`) ou 10 tentativas → `DEAD` + evento `DISCORD_JOB_DEAD` + aviso `DISCORD_JOB_FAILED`; os demais voltam à fila com `backoffMs`;
 5. espera entre buscas: 500 ms com tarefas; sem tarefas, 5 s dobrando a cada 6 buscas vazias até **15 s**; com a API fora, backoff até 60 s; **batimento a cada 45 s** (`POST /bot/discord/heartbeat` com estado `READY`/`DEGRADED`/`STOPPING`, versão, `guildId`, último erro). O site considera o bot **offline** após **90 s** sem batimento (`BOT_OFFLINE_AFTER_MS`).
 
 **Eventos do Discord → API** (`bot/src/core/gateway.ts` → `POST /bot/discord/events`, `botEventSchema`): `ROLE_GAINED` (só **ganhos reais** de cargo, por diferença antes/depois) → enfileira a mensagem correspondente com atraso de **10 s**; `RECRUITMENT_STARTED` (grava se a pessoa já tinha o cargo geral — `was_server_member_before`); `MEMBER_LEFT` (sem ação de negócio; o vínculo permanece).
+
+**Estrutura de divisão (migração `0004`):** `createDivision` enfileira `DIVISION_CREATE` (dedupe `divcreate:<id>`) e `deleteDivision` enfileira `DIVISION_DELETE` (dedupe `divdelete:<id>`, payload com os IDs gravados), ambos só com `discord_sync_enabled` ligado. O `complete` de `DIVISION_CREATE` grava a linha em `discord_divisions` (sem chave estrangeira); o de `DIVISION_DELETE` a apaga. A migração `0004` recria `discord_outbox` com esses dois tipos no CHECK (o SQLite não altera CHECK). Cada cargo ganho gera uma tarefa **por mensagem** (`messageTemplatesForRole`): clã → `CLAN_WELCOME` e `CLAN_WELCOME_2`; subadmin → `SUBADMIN_ROLE_NOTICE` (chat da divisão) e `SUBADMIN_CHAT_NOTICE` (chat dos subadmins), para uma falha não repetir a outra. O bot também trata `guildMemberAdd`: quem entra já com cargo (convite que concede cargo) conta como cargo ganho; a deduplicação de 60 s evita aviso duplo. **O bot não dá o cargo de membro ao entrar**: isso é do convite.
+
+**Contatos (rotas):** `POST /me/contact` (senha + um bloco novo; só membro `ACTIVE`/`INACTIVE`; 5 tentativas/hora; evento `CONTACT_ADDED`) e `PUT /manage/members/:id/discord` (`manageMemberFlags` ou, para Subadmin da divisão do alvo, `manageDivisionMemberFlags`; grava o novo Discord, vira `BOTH` se só havia WhatsApp, invalida códigos abertos, desfaz o vínculo antigo pela fila e registra `DISCORD_CHANGED`).
+
+**Push (migração `0005`):** tabelas `push_subscriptions` (um aparelho por linha, `endpoint` único, máximo 8 por pessoa) e `push_state` (cursores `last_recipient_rowid` e `last_event_id`, iniciados no máximo atual: só o que surgir depois gera push). Rotas: `GET /push/config`, `POST /push/subscribe`, `POST /push/unsubscribe` (sessão). `worker/lib/webpush.ts` cifra com `aes128gcm` (RFC 8291) e assina com VAPID/ES256 usando só WebCrypto. `worker/jobs/push.ts` roda no cron do outbox (a cada 5 min): lê os avisos novos da central (`notification_recipients`) e os acontecimentos do jogador em `PUSH_EVENT_TYPES`, e envia **texto genérico** ao `/gestao/notificacoes` ou `/painel`; no máximo **15 envios por execução** (o limite de 50 chamadas por invocação inclui o D1); `404/410` apaga a inscrição e 5 falhas seguidas também. Segredos novos: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` (opcionais: sem eles o push fica desligado e nada mais muda). O par é gerado com `node scripts/gen-vapid.mjs`.
 
 **Modo degradado:** sem `discord-ids.json` válido (ou com `REPLACE_ME`), o bot **sobe** em `DEGRADED` e as tarefas afetadas falham com `CONFIG_MISSING`. O interruptor `discord_sync_enabled` impede criar/entregar tarefas de cargo e expulsão (desvincular continua funcionando).
 
@@ -620,8 +636,8 @@ Legenda de acesso: **pub** pública · **ses** sessão · **fun** Fundador · **
 | `GET /notifications` · `POST /notifications/:id/read` · `…/resolve` | A viewNotifications/resolveNotifications · S resolveDivisionNotifications | central de avisos (`tab`) |
 | `GET /manage/integrations/sheet` · `POST …/retry` · `POST …/resync` | A viewSheetStatus · retrySheetSync · manageIntegrations | planilha |
 | `GET /manage/integrations/discord` · `POST …/retry` | A viewDiscordStatus · retryDiscordJobs | bot e tarefas |
-| `GET /bot/config` | bot | boas-vindas e interruptores |
-| `POST /bot/welcome-report` | bot | resultado da boas-vindas (`SENT`/`FAILED`) |
+| `GET /bot/config` | bot | interruptores (`syncEnabled`, `techLogEnabled`) |
+| `GET /bot/discord/divisions` | bot | IDs criados pelo bot por divisão (lidos ao iniciar) |
 | `GET /bot/discord/jobs` · `POST …/jobs/:id/complete` · `…/fail` | bot | arrendar, concluir, falhar |
 | `POST /bot/discord/link/complete` | bot | confirmar vínculo |
 | `POST /bot/discord/heartbeat` · `POST /bot/discord/events` | bot | batimento · eventos |
@@ -637,7 +653,7 @@ Três gatilhos (o plano gratuito permite 5 **por conta**); cada **invocação** 
 | Cron | Tarefa | O que faz |
 | :-- | :-- | :-- |
 | `*/5 * * * *` | `reconcile` | `fillSlots` das duas plataformas; `processWaitlist` (até 4); aviso de divisões ativas **sem líder** (até 4, pré-filtrado em SQL); gatilho de revisão de liderança; cadastros pendentes sem aviso (até 8); tarefas Discord presas em `PROCESSING` voltam à fila (ou `DEAD` após 10). Usa `countedD1` e só abre etapa cara se gastou **< 24** chamadas |
-| `1,6,11,…,56 * * * *` | `processOutbox` | envia até 20 itens à planilha (§12.1) |
+| `1,6,11,…,56 * * * *` | `processOutbox` | envia até 20 itens à planilha (§12.1) e, logo depois, as notificações push (§12.2); uma falha de um não derruba o outro |
 | `0 6 * * *` (03:00 de Brasília) | `cleanup` | apaga sessões e contadores vencidos (24 h de carência); `outbox` e `discord_outbox` `SENT` > 7 dias; `DEAD` > 30 dias; códigos de vínculo vencidos há 1 h; avisos resolvidos > 90 dias. **O histórico não é apagado** |
 
 Em produção, **só o Worker `team7ds-cron`** executa os crons (o Pages não tem Cron Triggers); em desenvolvimento, o Worker único (`worker/index.ts`) executa `fetch` e `scheduled` juntos.
@@ -694,6 +710,7 @@ Para colar um valor no Apps Script ou na hospedagem do bot use `Set-Clipboard $H
 | `BOT_API_KEY` | sim | — |
 | `SHEETS_HMAC_SECRET` | sim | sim |
 | `SHEETS_WEBAPP_URL` | sim | sim |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (opcionais) | sim | sim |
 
 `SHEETS_WEBAPP_URL` só existe depois da planilha (15.8). Grave os demais por arquivos temporários (sem quebra de linha escondida), apagados em seguida:
 
@@ -710,6 +727,20 @@ $f = Join-Path $env:TEMP "t7ds-cron.json"
 npx wrangler secret bulk $f --name team7ds-cron
 Remove-Item $f
 ```
+
+**Notificações push (opcional).** Sem as três variáveis `VAPID_*` o push fica desligado: a seção *Notificações no aparelho* nem aparece no Perfil e o resto do site funciona igual. Para ligar, gere o par de chaves **uma vez**, na sua máquina, e grave nos **dois** destinos (o site responde à inscrição e o cron faz o envio):
+
+```powershell
+node scripts/gen-vapid.mjs   # mostra VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY
+$f = Join-Path $env:TEMP "t7ds-vapid.json"
+@{ VAPID_PUBLIC_KEY = "COLE_A_PUBLICA"; VAPID_PRIVATE_KEY = "COLE_A_PRIVADA"; VAPID_SUBJECT = "mailto:seu-email@exemplo.com" } | ConvertTo-Json | Set-Content -Path $f -Encoding ascii
+npx wrangler pages secret bulk $f --project-name team7ds
+npx wrangler secret bulk $f --name team7ds-cron
+Remove-Item $f
+npm run deploy:site
+```
+
+A chave privada é segredo (gerenciador de senhas, nunca no Git); o `VAPID_SUBJECT` aceita `mailto:` ou `https:`. No computador de desenvolvimento use as mesmas variáveis no `.dev.vars`.
 
 Conferir **só os nomes** (a Cloudflare nunca mostra valores): `npx wrangler pages secret list --project-name team7ds` e `npx wrangler secret list --name team7ds-cron`. Segredo novo no Pages só vale para **novos** deploys: rode `npm run deploy:site` depois de gravar.
 
@@ -738,7 +769,7 @@ Se existir outro Worker publicado com os mesmos crons, tudo roda **em dobro** e 
 
 1. A home abre com o fundo animado e o selo **ONLINE** (ou "Recrutamento fechado", normal até 15.7).
 2. `https://team7ds.pages.dev/api/health` responde `{ "ok": true }`.
-3. `/privacidade`, `/termos`, `/contato` e uma página inexistente (ex.: `/abc`) mostram as páginas certas; `/robots.txt` e `/sitemap.xml` abrem.
+3. `/privacidade`, `/termos`, `/contato` e uma página inexistente (ex.: `/abc`) mostram as páginas certas; `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` e `/sw.js` abrem (o `/sw.js` responde com `cache-control: no-cache`).
 4. Cabeçalhos: `curl.exe -I https://team7ds.pages.dev/` e `curl.exe -I https://team7ds.pages.dev/login` devem mostrar `content-security-policy`, `strict-transport-security` e `x-content-type-options`; em `/login` também `x-robots-tag: noindex, nofollow`. Se este último faltar, não é grave: o site também marca `noindex` por dentro.
 5. Crons: no painel, *Workers & Pages → `team7ds-cron` → Settings → Trigger Events* lista **3 horários** (`*/5 * * * *`, `1,6,11,…,56 * * * *`, `0 6 * * *`); depois de 10 minutos, os *Logs* mostram execuções sem erro. Ao vivo: `npx wrangler tail team7ds-cron` (`Ctrl+C` sai); `internalError` pede a linha do log.
 
@@ -787,7 +818,7 @@ Mudou o `Code.gs`? *Implantar → Gerenciar implantações → editar → Nova v
 
 **No Discord Developer Portal:** o bot precisa estar no servidor com permissão de gerenciar cargos e mensagens, e o cargo do bot precisa estar **acima** dos cargos que concede. Gere um **novo token** (*Bot → Reset Token*) se o antigo apareceu em algum lugar.
 
-**`discord-ids.json`** (no computador; **nunca** no GitHub): copie `bot/discord-ids.example.json` para `bot/discord-ids.json` e troque todos os `REPLACE_ME` por IDs reais (Discord → Configurações → Avançado → Modo desenvolvedor; botão direito → Copiar ID).
+**`discord-ids.json`** (no computador; **nunca** no GitHub): copie `bot/discord-ids.example.json` para `bot/discord-ids.json` e troque todos os `REPLACE_ME` por IDs reais (Discord → Configurações → Avançado → Modo desenvolvedor; botão direito → Copiar ID). Canais das mensagens: `serverWelcome`, `clanWelcome`, `clanWelcome2`, `subadminChat`. O bot precisa das permissões **Gerenciar Cargos** e **Gerenciar Canais**, com o cargo dele **acima** dos cargos que cria. **FadeHost (plano grátis):** 256 MB de RAM, 0,25 vCPU, 1 GB de tráfego por dia (acima disso o bot pausa até 00:00 UTC) e 3 GB em `/data`; o bot só faz chamadas de saída (≈ 6 mil por dia em repouso) e **não grava IDs em disco** (as divisões criadas ficam no D1).
 
 **Na hospedagem (caminho "enviar o código" da FadeHost):**
 
@@ -830,6 +861,7 @@ O script lê o endereço atual de `src/content/site.ts` e troca em `index.html`,
 - Só o Worker `team7ds-cron` existe, com 3 triggers.
 - Cadastro de teste → aparece em *Gestão › Inscrições* → aparece na planilha em até 5 minutos.
 - Bot online no Discord e `/vincular` funcionando; links de vaga reais preenchidos.
+- Se o push foi ligado: em *Perfil › Notificações no aparelho* o botão de ativar aparece e uma conta de teste recebe o aviso genérico.
 - 2FA ligado em Cloudflare, Google, Discord, GitHub e hospedagem do bot (§9.2).
 - Segredos no gerenciador de senhas; `.dev.vars` com valores só de desenvolvimento.
 - Search Console e Bing cadastrados (FRONT §14.2); backup feito (15.12).
@@ -866,12 +898,13 @@ npx wrangler d1 export DB --remote --output "backups\team7ds-$(Get-Date -Format 
 | Ninguém entra depois de mexer em segredo | o `PEPPER` mudou | voltar ao valor antigo (gerenciador de senhas) |
 | Planilha não atualiza | `SHEETS_HMAC_SECRET` diferente entre Cloudflare e Apps Script, URL antiga ou cabeçalho da linha 2 alterado | conferir os três (15.8) e *Gestão › Integrações* |
 | Bot não faz nada | `BOT_API_KEY` diferente, `API_URL` sem https ou IDs errados | conferir variáveis e o log |
+| Push não chega | `VAPID_*` ausentes em um dos destinos (Pages ou cron), permissão negada no navegador ou, no iPhone, site não instalado na tela inicial | conferir os nomes com `secret list` nos dois destinos (15.4) e as condições da seção Notificações no aparelho |
 | Crons duplicados | outro Worker com os mesmos crons ainda publicado | manter só `team7ds-cron` (15.5) |
 | Mudei o `Code.gs` e nada mudou | faltou nova versão da implantação | 15.8 (nota final) |
 
 ### 15.14 GitHub
 
-O deploy **não depende** do GitHub (é manual, com `npm run deploy`). Ao subir o código: **nunca** suba `.dev.vars`, `bot/discord-ids.json`, `bot/.env`, `backups/` nem `sheets/*.xlsx` (todos já no `.gitignore`). Antes do primeiro commit rode `git init`, `git add -A` e `git status`, leia a lista e **pare** se aparecer qualquer um desses arquivos. Repositório público exige as providências de §9.3.
+O deploy **não depende** do GitHub (é manual, com `npm run deploy`). O repositório traz um fluxo de **integração contínua** (`.github/workflows/ci.yml`) que, em cada *pull request* e em cada *push* na `main`, roda no Node 24: `npm ci`, `verify:files`, `typecheck`, `lint`, `format:check`, `test:all` e, no bot, `npm ci`, `typecheck` e `test`; ele só verifica, não publica. Ao subir o código: **nunca** suba `.dev.vars`, `bot/discord-ids.json`, `bot/.env`, `backups/`, `segredos/` nem `sheets/*.xlsx` (todos já no `.gitignore`). Antes do primeiro commit rode `git init`, `git add -A` e `git status`, leia a lista e **pare** se aparecer qualquer um desses arquivos. Repositório público exige as providências de §9.3.
 
 ---
 

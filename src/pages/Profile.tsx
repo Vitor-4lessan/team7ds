@@ -4,7 +4,9 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Container } from "@/components/layout/Container";
 import { Button } from "@/components/ui/button";
+import { Contacts } from "@/features/account/Contacts";
 import { DiscordLink } from "@/features/account/DiscordLink";
+import { PushSettings } from "@/features/account/PushSettings";
 import { useLogout, useMe } from "@/features/account/hooks";
 import { formatDate } from "@/lib/format";
 import { COMM_PLATFORM, GAME_PLATFORM, labelOf, roleCode } from "@/lib/labels";
@@ -17,7 +19,7 @@ export default function ProfilePage() {
   if (!me) return null;
   return (
     <Container className="py-8 md:py-12">
-      <PageHeader title="Perfil" description="Seus dados no clã. Somente leitura." />
+      <PageHeader title="Perfil" description="Seus dados no clã. Só os contatos podem ser completados aqui." />
       <div className="space-y-6">
         <section aria-labelledby="identidade" className="t7-card">
           <p className="t7-kicker mb-2">// 01</p>
@@ -57,7 +59,10 @@ export default function ProfilePage() {
             ]}
           />
         </section>
-        <DiscordLink me={me} />
+        <Contacts me={me} />
+        {/* Sem Discord informado, não há o que vincular */}
+        {me.contacts.discord ? <DiscordLink me={me} /> : null}
+        <PushSettings />
         <Button variant="ghost" onClick={logout} loading={loggingOut} loadingText="Saindo…">
           <LogOut aria-hidden="true" className="size-4" />
           Sair da conta

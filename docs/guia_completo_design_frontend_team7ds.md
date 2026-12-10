@@ -62,7 +62,7 @@ O tema é escolhido por `data-theme="dark" | "light"` no `<html>` (o escuro é o
 
 Regras: **bordas de controle** usam `--border-strong` (razão ≥ 3:1 exigida pela WCAG); `--border` é só decoração. Cor de texto sobre fundo colorido segue o par `--on-red`/`--red-fill`. As **tonalidades de estado** (`tone-neutral`, `tone-info`, `tone-ok`, `tone-warn`, `tone-danger`, `tone-brand`) mapeiam para `--text-2`, `--info`, `--ok`, `--warn`, `--danger`, `--red` respectivamente (variável local `--tone`).
 
-> A *meta* `theme-color` começa em `#060606` no `index.html` e `lib/theme.ts` a troca ao aplicar o tema: `#060606` no escuro e `#f4f4f6` no claro (um cinza próximo de `--bg: #f8f1f1`, não idêntico).
+> A *meta* `theme-color` começa em `#060606` no `index.html` e `lib/theme.ts` a troca ao aplicar o tema (o `manifest.webmanifest` do aplicativo instalado usa `background_color` e `theme_color` `#060606`): `#060606` no escuro e `#f4f4f6` no claro (um cinza próximo de `--bg: #f8f1f1`, não idêntico).
 
 **Mapeamento shadcn** (para os componentes `ui/`): `--primary = --red-fill`, `--destructive = --danger`, `--input = --border-strong`, `--ring = --focus`, `--radius = 2px`, `--card = --surface`, `--popover = --surface-2`.
 
@@ -150,20 +150,21 @@ Nada disso carrega informação: tudo é decorativo e `aria-hidden`. **Só a esc
 
 | Página | Estrutura de blocos (de cima para baixo) |
 | :-- | :-- |
-| **Início** (`/`) | herói (título gigante com glitch, lema, botão **ENTRE AGORA**/pílula do recrutamento) → *Como entrar* (4 passos `.t7-step`) → *Pilares* → *Regras* (10 `RuleCard`, em grade de **2 colunas** e **5 a partir de `lg`**) → redes (TikTok e Instagram). Cada bloco é uma `.t7-section` (altura mínima `100svh − 56px`, conteúdo centralizado, 64 px de respiro vertical; a das regras usa `.t7-section-fit`, 16 px, para caber inteira na tela). Os botões descem até a seção sem `scroll-snap` (`.t7-section-anchor` só dá `scroll-margin-top: 56px`) |
+| **Início** (`/`) | herói (título gigante com glitch, lema, botão **ENTRE AGORA**/pílula do recrutamento) → *Como entrar* (4 passos `.t7-step`) → *Pilares* → *Regras* (10 `RuleCard`, em grade de **2 colunas** e **5 a partir de `lg`**) → rede social (TikTok). Cada bloco é uma `.t7-section` (altura mínima `100svh − 56px`, conteúdo centralizado, 64 px de respiro vertical; a das regras usa `.t7-section-fit`, 16 px, para caber inteira na tela). Os botões descem até a seção sem `scroll-snap` (`.t7-section-anchor` só dá `scroll-margin-top: 56px`) |
 | **Cadastro** (`/recrutamento`) | `AuthCard` 480 px com formulário em seções (Jogo · Contato · Senha); botão primário largura total; link para Entrar |
 | **Entrar** (`/login`) | `AuthCard` com UID + senha; aviso de sessão expirada (`?expired=1`) |
 | **Meu processo** (`/painel`) | `PageHeader` → próximo passo (`Alert`) → 5 etiquetas de situação → `EvaluationPanel` → comunidades → `DiscordLink` → `Timeline` |
-| **Perfil** | `DescriptionList` somente leitura |
+| **Perfil** | cartões `.t7-card` numerados pelo `kicker`: `// 01` **Identidade** e `// 02` **Situação no clã** (`DescriptionList` somente leitura), `// 03` **Contatos** (`DescriptionList` com Discord e WhatsApp; botão `outline` "Adicionar Discord/WhatsApp" que abre dois `FormField` e "Sua senha", com `Alert` de erro), `// 04` **vínculo do Discord** (só aparece com Discord informado) e `// 05` **Notificações no aparelho** (texto de apoio, `Badge` "Ativadas/Desativadas neste aparelho", botão primário **Ativar notificações** ou `outline` **Desativar**, `Alert tone="info"` quando o navegador não oferece push ou, no iPhone, quando falta instalar o site; o cartão não aparece se o servidor não tem push) |
 | **Gestão › Resumo** | grade de `StatCard` (contadores) + cartão do recrutamento (abrir/pausar) |
 | **Listas** (Inscrições, Membros, Divisões, Banimentos, Histórico) | `PageHeader` → filtros (`ChoiceGroup`/busca) → `DataTable` → "Carregar mais" |
 | **Detalhe da inscrição** | `DescriptionList` + decisão (anotação + botões) + linha do tempo |
 | **Avaliações** | duas colunas por plataforma: fila e 5 vagas (`StatusBadge` de vaga) |
-| **Integrações** | cartões: Planilha, Bot/Discord, Boas-vindas |
+| **Integrações** | cartões: Planilha (com o último motivo informado) e Bot/Discord |
+| **Membros › Trocar Discord** | `ConfirmDialog` com conteúdo próprio: texto de apoio e dois `FormField` ("Nome de exibição do Discord" e "Usuário do Discord"); botão `outline` "Trocar Discord" |
 | **Permissões / Configurações** | cartões numerados (`01`, `02`…) com `SwitchField`, `SaveBar` por seção |
 | **Privacidade / Termos / Contato** | `LegalPage` (prosa 68 ch, índice por seções) / Contato: grade de cartões das redes do clã e, abaixo, um cartão do Fundador e desenvolvedor do site |
 | **404** | `EmptyState` com link para o início |
-| **Título e prévia de link** | título da aba `<Página> — 7DS E-SPORTS` (a Home usa "Clã brasileiro de Blood Strike"); imagem de prévia `public/og-image.jpg` (JPEG 1200 × 630, fundo escuro com grade fina, `[7DS] E-SPORTS` em vermelho com brilho, a linha "Seven Deadly Sins · Blood Strike · Clã Brasil" em caixa alta espaçada e o lema em itálico), a mesma identidade do `Wordmark`; ícone `favicon.ico` com `type="image/x-icon"`; detalhes em FRONT §14 |
+| **Título e prévia de link** | título da aba `7DS E-SPORTS — <Página>` (a Home usa "Clã brasileiro de Blood Strike"); ícones do aplicativo instalável `icon-192.png`, `icon-512.png` e `apple-touch-icon.png`; imagem de prévia `public/og-image.jpg` (JPEG 1200 × 630, fundo escuro com grade fina, `[7DS] E-SPORTS` em vermelho com brilho, a linha "Seven Deadly Sins · Blood Strike · Clã Brasil" em caixa alta espaçada e o lema em itálico), a mesma identidade do `Wordmark`; ícone `favicon.ico` com `type="image/x-icon"`; detalhes em FRONT §14 |
 | **Erro inesperado** | `ErrorPage`: mira vermelha de 96 px, `h1` com foco, texto em `role="alert"` e dois botões (**Recarregar a página** `primary`, **Ir para o início** `outline`); título "Algo deu errado" ou "O site foi atualizado" |
 
 **Padrão de cabeçalho de página:** `kicker` mono em caixa-alta (ex.: `GESTÃO`) → `h1` `.t7-h1` → descrição `--text-2` → `.t7-bar`.

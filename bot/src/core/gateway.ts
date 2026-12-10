@@ -50,6 +50,10 @@ export function createGatewayHandlers(o: {
         await o.api.event({ type: "ROLE_GAINED", discordUserId: d.userId, roleKey: key });
       }
     },
+    /** Entrada no servidor: os cargos que já vieram com a pessoa contam como ganhos (a deduplicação evita avisar duas vezes). */
+    async onMemberAdd(d: Omit<RoleDiff, "before">): Promise<void> {
+      await this.onMemberUpdate({ ...d, before: new Set<string>() });
+    },
     async onMemberRemove(guildId: string, userId: string, bot: boolean): Promise<void> {
       if (guildId !== o.ids.guildId || bot) return;
       await o.api.event({ type: "MEMBER_LEFT", discordUserId: userId });

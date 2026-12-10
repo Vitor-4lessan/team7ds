@@ -116,7 +116,8 @@ export async function unlinkAsFounder(d1: D1Database, auth: AuthContext, playerI
   await unlink(d1, playerId);
 }
 
-async function unlink(d1: D1Database, playerId: number): Promise<void> {
+/** Desfaz o vínculo (os cargos internos saem antes). Usado pelo próprio jogador, pelo Fundador e na troca de Discord pela equipe. */
+export async function unlink(d1: D1Database, playerId: number): Promise<void> {
   const p = await queryFirst<{ id: string | null; status: string }>(
     d1,
     sqlf`SELECT discord_user_id AS id, discord_sync_status AS status FROM players WHERE id = ${playerId}`,

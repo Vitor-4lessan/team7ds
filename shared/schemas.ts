@@ -19,7 +19,6 @@ import {
   MEMBER_STATUSES,
   PLAYER_FILTERS,
   UID_REGEX,
-  WELCOME_RESULTS,
 } from "./constants";
 
 // ---------------------------------------------------------------------------
@@ -332,14 +331,6 @@ export const settingsPatchSchema = atLeastOne(
       discordEnabled: z.boolean().optional(),
       discordInviteUrl: inviteLinkSchema.optional(),
       whatsappCommunityUrl: inviteLinkSchema.optional(),
-      welcomeEnabled: z.boolean().optional(),
-      welcomeChannelId: snowflakeSchema.nullable().optional(),
-      welcomeText: z
-        .string()
-        .trim()
-        .max(LIMITS.welcomeTextMax, `O texto pode ter no máximo ${LIMITS.welcomeTextMax} caracteres.`)
-        .nullable()
-        .optional(),
       // Interruptores de automação do Fundador. Segurança (HMAC, CSRF, limites, unicidade do Fundador) NÃO tem interruptor.
       autoAllocationEnabled: z.boolean().optional(),
       discordSyncEnabled: z.boolean().optional(),
@@ -473,10 +464,6 @@ export const adminFieldsSchema = z
   })
   .strict();
 
-export const welcomeReportSchema = z
-  .object({ result: z.enum(WELCOME_RESULTS), detail: z.string().trim().max(200).optional() })
-  .strict();
-
 // ---------------------------------------------------------------------------
 // Vínculo Discord e API do bot
 // ---------------------------------------------------------------------------
@@ -491,6 +478,58 @@ export const linkCodeSchema = z
 /** O ID do Discord só é validado nas rotas do bot (vem de interaction.user.id). Nunca de um formulário do jogador. */
 export const discordSnowflakeSchema = z.string().regex(/^[0-9]{17,20}$/, "ID do Discord inválido.");
 
+/** Incluir depois o contato que faltava: um bloco completo por vez (Discord OU WhatsApp), com a senha da conta. */
+export const addContactSchema = z
+  .object({
+    key: keySchema,
+    discordDisplay: optionalTrimmed,
+    discordUsername: optionalTrimmed,
+    whatsappName: optionalTrimmed,
+    whatsappNumber: optionalTrimmed,
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    const comm = deriveCommPlatform(v);
+    if (comm === "BOTH")
+      ctx.addIssue({ code: "custom", path: [CONTACTS_PATH], message: "Informe um contato por vez." });
+    else if (!comm) ctx.addIssue({ code: "custom", path: [CONTACTS_PATH], message: CONTACTS_REQUIRED_MESSAGE });
+    else checkContacts({ ...v, commPlatform: comm }, ctx);
+  });
+export type AddContactBody = z.infer<typeof addContactSchema>;
+
+/** A equipe troca o Discord de um membro: os dois campos do Discord, sem mexer em mais nada. */
+export const staffDiscordChangeSchema = z
+  .object({ discordDisplay: optionalTrimmed, discordUsername: optionalTrimmed })
+  .strict()
+  .superRefine((v, ctx) => checkContacts({ commPlatform: "DISCORD", ...v }, ctx));
+export type StaffDiscordChangeBody = z.infer<typeof staffDiscordChangeSchema>;
+
+const base64UrlSchema = (min: number, max: number) =>
+  z
+    .string()
+    .min(min)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/);
+
+/** Inscrição push de um aparelho (vem do navegador). O endereço precisa ser https. */
+export const pushSubscribeSchema = z
+  .object({
+    endpoint: z
+      .string()
+      .max(600)
+      .refine((v) => {
+        try {
+          return new URL(v).protocol === "https:";
+        } catch {
+          return false;
+        }
+      }, "Endereço inválido."),
+    keys: z.object({ p256dh: base64UrlSchema(80, 100), auth: base64UrlSchema(20, 32) }).strict(),
+  })
+  .strict();
+export type PushSubscribeBody = z.infer<typeof pushSubscribeSchema>;
+export const pushUnsubscribeSchema = z.object({ endpoint: z.string().max(600) }).strict();
+
 export const unlinkDiscordSchema = z.object({ key: keySchema }).strict();
 
 export const botLinkCompleteSchema = z.object({ code: linkCodeSchema, discordUserId: discordSnowflakeSchema }).strict();
@@ -499,7 +538,22 @@ export const botJobsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(LIMITS.botJobBatch).default(LIMITS.botJobBatch),
   botId: z.string().trim().min(1).max(40).default("bot"),
 });
-export const botJobCompleteSchema = z.object({ leaseToken: z.string().min(8).max(64) }).strict();
+export const botJobCompleteSchema = z
+  .object({
+    leaseToken: z.string().min(8).max(64),
+    /** Só na criação da estrutura de uma divisão: os IDs que o bot criou no Discord. */
+    result: z
+      .object({
+        categoryId: snowflakeSchema,
+        chatChannelId: snowflakeSchema,
+        voiceChannelId: snowflakeSchema,
+        memberRoleId: snowflakeSchema,
+        subadminRoleId: snowflakeSchema,
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
 export const botJobFailSchema = z
   .object({ leaseToken: z.string().min(8).max(64), errorCode: z.enum(DISCORD_ERROR_CODES) })
   .strict();

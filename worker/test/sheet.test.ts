@@ -178,6 +178,23 @@ describe("planilha: outbox", () => {
     expect((await processOutbox(env)).retried).toBeGreaterThan(0);
   });
 
+  it("lote recusado pelo Apps Script: o motivo exato é guardado, aparece no status e não traz caracteres estranhos", async () => {
+    const f = await setupFounder();
+    mockSheet(() => Response.json({ ok: false, error: "assinatura inválida\n<script>x</script>" }));
+    await dueNow();
+    await processOutbox(env);
+    const left = await one<{ last_error: string }>("SELECT last_error FROM outbox WHERE status = 'PENDING' LIMIT 1");
+    expect(left.last_error).toBe("rejeitado pela planilha: assinatura inválida script x /script");
+    const st = await getSheetStatus(env);
+    expect(st.lastError).toBe("rejeitado pela planilha: assinatura inválida script x /script");
+    expect((await f.client.get("/api/manage/integrations/sheet")).json.lastError).toBe(st.lastError);
+    // sem motivo informado: mantém a mensagem curta de antes
+    mockSheet(() => Response.json({ ok: false }));
+    await dueNow();
+    await processOutbox(env);
+    expect((await getSheetStatus(env)).lastError).toBe("rejeitado pela planilha");
+  });
+
   it("sem SHEETS_WEBAPP_URL: NOT_CONFIGURED, itens ficam PENDING e nada é enviado", async () => {
     const f = await setupFounder();
     const { calls } = mockSheet();

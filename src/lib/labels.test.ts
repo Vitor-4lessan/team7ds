@@ -12,7 +12,6 @@ import {
   PLAYER_FILTERS,
   ROLES,
   SHEET_STATUSES,
-  WELCOME_RESULTS,
 } from "@shared/constants";
 import {
   APPLICATION,
@@ -28,7 +27,6 @@ import {
   SHEET,
   SLOT,
   UNKNOWN_LABEL,
-  WELCOME,
   nextStepText,
   playerEventText,
   staffEventText,
@@ -45,7 +43,6 @@ describe("labels", () => {
     expect(hasText(MEMBER, MEMBER_STATUSES)).toBe(true);
     expect(hasText(INTEGRATION, INTEGRATION_STATUSES)).toBe(true);
     expect(hasText(SHEET, SHEET_STATUSES)).toBe(true);
-    expect(hasText(WELCOME, WELCOME_RESULTS)).toBe(true);
     expect(hasText(ROLE, ROLES)).toBe(true);
     expect(hasText(GAME_PLATFORM, GAME_PLATFORMS)).toBe(true);
     expect(hasText(COMM_PLATFORM, COMM_PLATFORMS)).toBe(true);

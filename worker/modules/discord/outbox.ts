@@ -37,6 +37,55 @@ export function enqueueReconcile(playerId: number, at: number, opts: { unlink?: 
   ];
 }
 
+/** Divisão nova no site: o bot cria categoria, 2 canais e 2 cargos. Só com a automação do Discord ligada. */
+export function enqueueDivisionCreate(divisionId: number, name: string, at: number): Frag {
+  const payload = JSON.stringify({ divisionId, name: name.slice(0, 80) });
+  return sqlf`INSERT OR IGNORE INTO discord_outbox
+                (kind, payload, dedupe_key, next_try_at, not_before_at, created_at, updated_at)
+              SELECT 'DIVISION_CREATE', ${payload}, ${`divcreate:${divisionId}`}, ${at}, ${at}, ${at}, ${at}
+              WHERE ${SYNC_ON}`;
+}
+
+/** Divisão apagada no site: o bot apaga o que criou (só se a estrutura foi criada por ele; guarda os IDs no próprio payload). */
+export function enqueueDivisionDelete(divisionId: number, at: number): Frag {
+  return sqlf`INSERT OR IGNORE INTO discord_outbox
+                (kind, payload, dedupe_key, next_try_at, not_before_at, created_at, updated_at)
+              SELECT 'DIVISION_DELETE',
+                     json_object('divisionId', division_id, 'categoryId', category_id, 'chatChannelId', chat_channel_id,
+                                 'voiceChannelId', voice_channel_id, 'memberRoleId', member_role_id, 'subadminRoleId', subadmin_role_id),
+                     ${`divdelete:${divisionId}`}, ${at}, ${at}, ${at}, ${at}
+              FROM discord_divisions WHERE division_id = ${divisionId} AND ${SYNC_ON}`;
+}
+
+/** IDs que o bot criou para as divisões (o bot carrega isto ao subir). */
+export async function listDivisionStructures(d1: D1Database): Promise<
+  Array<{
+    divisionId: number;
+    categoryId: string;
+    chatChannelId: string;
+    voiceChannelId: string;
+    memberRoleId: string;
+    subadminRoleId: string;
+  }>
+> {
+  const rows = await queryAll<{
+    division_id: number;
+    category_id: string;
+    chat_channel_id: string;
+    voice_channel_id: string;
+    member_role_id: string;
+    subadmin_role_id: string;
+  }>(d1, sqlf`SELECT * FROM discord_divisions ORDER BY division_id`);
+  return rows.map((r) => ({
+    divisionId: r.division_id,
+    categoryId: r.category_id,
+    chatChannelId: r.chat_channel_id,
+    voiceChannelId: r.voice_channel_id,
+    memberRoleId: r.member_role_id,
+    subadminRoleId: r.subadmin_role_id,
+  }));
+}
+
 /** Reprovado/ausente em avaliação pelo Discord: expulsão só com identidade vinculada E sem 👥 antes do recrutamento. */
 export function enqueueRecruitmentRejection(playerId: number, attemptId: number, at: number): Frag[] {
   return [
@@ -100,7 +149,7 @@ async function disabledCancel(d1: D1Database, t: number): Promise<void> {
          WHERE status = 'PENDING' AND (
            (kind = 'SEND_MESSAGE' AND (
               (json_extract(payload, '$.template') = 'SERVER_WELCOME' AND (SELECT msg_server_welcome_enabled FROM settings WHERE id = 1) = 0)
-           OR (json_extract(payload, '$.template') = 'CLAN_WELCOME' AND (SELECT msg_clan_welcome_enabled FROM settings WHERE id = 1) = 0)
+           OR (json_extract(payload, '$.template') IN ('CLAN_WELCOME', 'CLAN_WELCOME_2') AND (SELECT msg_clan_welcome_enabled FROM settings WHERE id = 1) = 0)
            OR (json_extract(payload, '$.template') = 'DIVISION_WELCOME' AND (SELECT msg_division_welcome_enabled FROM settings WHERE id = 1) = 0)))
         OR (kind = 'ADMIN_ROLE_NOTICE' AND (SELECT msg_admin_notice_enabled FROM settings WHERE id = 1) = 0)
         OR (kind = 'SUBADMIN_ROLE_NOTICE' AND (SELECT msg_subadmin_notice_enabled FROM settings WHERE id = 1) = 0)
@@ -131,7 +180,7 @@ export async function leaseJobs(
            SELECT o.id FROM discord_outbox o
            WHERE ((o.status = 'PENDING' AND o.next_try_at <= ${t} AND o.not_before_at <= ${t})
                OR (o.status = 'PROCESSING' AND o.locked_until < ${t}))
-             AND (o.kind NOT IN ('RECONCILE_MEMBER', 'KICK_RECRUITMENT_GUEST') OR ${SYNC_ON}
+             AND (o.kind NOT IN ('RECONCILE_MEMBER', 'KICK_RECRUITMENT_GUEST', 'DIVISION_CREATE', 'DIVISION_DELETE') OR ${SYNC_ON}
                   OR json_extract(o.payload, '$.unlink') = 1)
              AND (o.sequence_key IS NULL OR o.id = (SELECT min(y.id) FROM discord_outbox y
                                                     WHERE y.sequence_key = o.sequence_key AND y.status IN ('PENDING', 'PROCESSING')))
@@ -242,7 +291,20 @@ export async function desiredFor(d1: D1Database, playerId: number): Promise<Desi
 // Conclusão e falha (sempre com o token do lease: o ID isolado não basta)
 // ---------------------------------------------------------------------------
 
-export async function completeJob(d1: D1Database, id: number, leaseToken: string): Promise<void> {
+export interface DivisionStructureResult {
+  categoryId: string;
+  chatChannelId: string;
+  voiceChannelId: string;
+  memberRoleId: string;
+  subadminRoleId: string;
+}
+
+export async function completeJob(
+  d1: D1Database,
+  id: number,
+  leaseToken: string,
+  result?: DivisionStructureResult,
+): Promise<void> {
   const job = await queryFirst<{ kind: string; player_id: number | null; payload: string }>(
     d1,
     sqlf`SELECT kind, player_id, payload FROM discord_outbox WHERE id = ${id} AND lease_token = ${leaseToken} AND status = 'PROCESSING'`,
@@ -279,6 +341,25 @@ export async function completeJob(d1: D1Database, id: number, leaseToken: string
   }
   if (job.kind === "REGISTRATION_NOTICE")
     stmts.push(sqlf`UPDATE bot_heartbeat SET last_admin_notice_at = ${t} WHERE id = 1`);
+  if (job.kind === "DIVISION_CREATE" || job.kind === "DIVISION_DELETE") {
+    let divisionId = 0;
+    try {
+      divisionId = Number((JSON.parse(job.payload) as { divisionId?: unknown }).divisionId);
+    } catch {
+      /* payload ilegível: nada a gravar */
+    }
+    if (Number.isInteger(divisionId) && divisionId > 0) {
+      if (job.kind === "DIVISION_CREATE" && result)
+        stmts.push(
+          sqlf`INSERT OR REPLACE INTO discord_divisions
+                 (division_id, category_id, chat_channel_id, voice_channel_id, member_role_id, subadmin_role_id, created_at)
+               VALUES (${divisionId}, ${result.categoryId}, ${result.chatChannelId}, ${result.voiceChannelId},
+                       ${result.memberRoleId}, ${result.subadminRoleId}, ${t})`,
+        );
+      if (job.kind === "DIVISION_DELETE")
+        stmts.push(sqlf`DELETE FROM discord_divisions WHERE division_id = ${divisionId}`);
+    }
+  }
   await runBatch(d1, stmts);
 }
 

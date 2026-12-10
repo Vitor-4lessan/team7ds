@@ -3,7 +3,7 @@ import { Client, Events, GatewayIntentBits, MessageFlags, SlashCommandBuilder } 
 import { ConfigError, loadConfig } from "./config.ts";
 import { createApiV2 } from "./core/client.ts";
 import { createGatewayHandlers } from "./core/gateway.ts";
-import { parseIds } from "./core/ids.ts";
+import { mergeDivisionStructures, parseIds } from "./core/ids.ts";
 import { handleLink } from "./core/link-command.ts";
 import { createLoop, mapError } from "./core/loop.ts";
 import { createPort } from "./discord/adapter.ts";
@@ -40,11 +40,6 @@ function main(): void {
     exec: {
       port,
       ids,
-      settings: async () => {
-        const r = await api.settings();
-        return r.ok ? r.value : null;
-      },
-      reportWelcome: (res, d) => api.welcomeReport(res, d),
     },
     guildId: config.guildId,
     botId: `bot-${process.pid}`,
@@ -72,6 +67,13 @@ function main(): void {
     } catch {
       console.error("Não consegui registrar o comando /vincular (confira o escopo applications.commands do convite).");
     }
+    // Divisões criadas pelo bot (guardadas no D1): carrega antes de começar, para reconhecer cargos e canais delas.
+    const divs = await api.divisions();
+    if (divs.ok) mergeDivisionStructures(ids, divs.value);
+    else
+      console.warn(
+        "Não consegui ler as divisões criadas pelo bot (a API respondeu com erro); sigo só com o arquivo de IDs.",
+      );
     loop.run().catch(() => console.error("Laço do bot encerrou com erro."));
   });
 
@@ -93,6 +95,12 @@ function main(): void {
         after: new Set(after.roles.cache.keys()),
       })
       .catch((e) => console.error(`Erro ao tratar mudança de cargo: ${mapError(e)}`));
+  });
+  // Quem entra já com cargo (convite que concede cargo): conta como cargo ganho (ex.: boas-vindas do servidor).
+  client.on(Events.GuildMemberAdd, (m) => {
+    gateway
+      .onMemberAdd({ guildId: m.guild.id, userId: m.id, bot: m.user.bot, after: new Set(m.roles.cache.keys()) })
+      .catch((e) => console.error(`Erro ao tratar entrada no servidor: ${mapError(e)}`));
   });
   client.on(Events.GuildMemberRemove, (m) => {
     gateway.onMemberRemove(m.guild.id, m.id, m.user.bot).catch(() => undefined);

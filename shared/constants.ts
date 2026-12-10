@@ -20,9 +20,6 @@ export type SlotState = (typeof SLOT_STATES)[number];
 export const SHEET_STATUSES = ["SYNCED", "PENDING", "FAILED", "NOT_CONFIGURED"] as const;
 export type SheetStatus = (typeof SHEET_STATUSES)[number];
 
-export const WELCOME_RESULTS = ["SENT", "FAILED"] as const;
-export type WelcomeResult = (typeof WELCOME_RESULTS)[number];
-
 /** Nível de autorização NO SITE (não é cargo do Discord). Subadmin é designação por divisão, nunca um role. */
 export const ROLES = ["PLAYER", "ADMIN"] as const;
 export type Role = (typeof ROLES)[number];
@@ -87,6 +84,8 @@ export const EVENT_TYPES = [
   "DIVISION_LEADERSHIP_REVIEW_REARMED",
   "DISCORD_LINKED",
   "DISCORD_UNLINKED",
+  "CONTACT_ADDED",
+  "DISCORD_CHANGED",
   "DISCORD_SYNC_QUEUED",
   "DISCORD_SYNC_SUCCEEDED",
   "DISCORD_SYNC_FAILED",
@@ -139,6 +138,8 @@ export const EVENT_META: Record<EventType, { scope: EventScope; playerVisible: b
   DIVISION_LEADERSHIP_REVIEW_REARMED: { scope: "SYSTEM", playerVisible: false },
   DISCORD_LINKED: { scope: "MEMBER", playerVisible: true },
   DISCORD_UNLINKED: { scope: "MEMBER", playerVisible: true },
+  CONTACT_ADDED: { scope: "MEMBER", playerVisible: true },
+  DISCORD_CHANGED: { scope: "MEMBER", playerVisible: true },
   DISCORD_SYNC_QUEUED: { scope: "SYSTEM", playerVisible: false },
   DISCORD_SYNC_SUCCEEDED: { scope: "SYSTEM", playerVisible: false },
   DISCORD_SYNC_FAILED: { scope: "SYSTEM", playerVisible: false },
@@ -240,6 +241,8 @@ export const DISCORD_JOB_KINDS = [
   "REGISTRATION_NOTICE",
   "ADMIN_ROLE_NOTICE",
   "SUBADMIN_ROLE_NOTICE",
+  "DIVISION_CREATE",
+  "DIVISION_DELETE",
 ] as const;
 export type DiscordJobKind = (typeof DISCORD_JOB_KINDS)[number];
 
@@ -247,7 +250,13 @@ export const DISCORD_JOB_STATUSES = ["PENDING", "PROCESSING", "SENT", "FAILED", 
 export type DiscordJobStatus = (typeof DISCORD_JOB_STATUSES)[number];
 
 /** Modelos de mensagem automática (o texto fica no bot; o D1 guarda só o modelo). */
-export const MESSAGE_TEMPLATES = ["SERVER_WELCOME", "CLAN_WELCOME", "DIVISION_WELCOME"] as const;
+export const MESSAGE_TEMPLATES = [
+  "SERVER_WELCOME",
+  "CLAN_WELCOME",
+  "CLAN_WELCOME_2",
+  "DIVISION_WELCOME",
+  "SUBADMIN_CHAT_NOTICE",
+] as const;
 export type MessageTemplate = (typeof MESSAGE_TEMPLATES)[number];
 
 /** Códigos de erro que o bot pode informar (nunca texto livre). */
@@ -337,7 +346,6 @@ export const LIMITS = {
   slotNameMax: 40,
   divisionNameMin: 2,
   divisionNameMax: 40,
-  welcomeTextMax: 500,
   divisionCapacityMin: 1,
   divisionCapacityMax: 100,
   divisionCapacityDefault: 30,

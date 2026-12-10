@@ -26,7 +26,7 @@ export function DiscordLink({ me }: { me: Pick<MeResponse, "uid" | "discord"> })
 
   return (
     <section aria-labelledby="discord" className="t7-card">
-      <p className="t7-kicker mb-2">// 03</p>
+      <p className="t7-kicker mb-2">// 04</p>
       <h2 id="discord" className="t7-h3 mb-4">
         Discord
       </h2>

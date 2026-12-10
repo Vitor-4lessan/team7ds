@@ -20,7 +20,9 @@ export type JobKind =
   | "KICK_RECRUITMENT_GUEST"
   | "REGISTRATION_NOTICE"
   | "ADMIN_ROLE_NOTICE"
-  | "SUBADMIN_ROLE_NOTICE";
+  | "SUBADMIN_ROLE_NOTICE"
+  | "DIVISION_CREATE"
+  | "DIVISION_DELETE";
 
 export interface LeasedJob {
   id: number;
@@ -31,12 +33,13 @@ export interface LeasedJob {
   data: Record<string, unknown>;
 }
 
-export interface BotSettings {
-  enabled: boolean;
-  channelId: string | null;
-  text: string | null;
-  syncEnabled: boolean;
-  techLogEnabled: boolean;
+/** IDs criados pelo bot para uma divisão (ficam no D1; o bot carrega ao iniciar e atualiza ao criar/apagar). */
+export interface DivisionStructure {
+  categoryId: string;
+  chatChannelId: string;
+  voiceChannelId: string;
+  memberRoleId: string;
+  subadminRoleId: string;
 }
 
 export type BotEvent =

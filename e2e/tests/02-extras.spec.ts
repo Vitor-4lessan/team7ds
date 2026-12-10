@@ -307,42 +307,20 @@ test.describe("Fundador (Membros, Divisões, Configurações, Integrações)", (
     });
   });
 
-  test("Integrações: validação das boas-vindas, prévia, salvar e a rota que o bot consome; Planilha 'Tentar novamente'", async ({
+  test("Integrações: sem configuração manual de boas-vindas; rota que o bot consome; Planilha 'Tentar novamente'", async ({
     browser,
     watch,
     request,
   }) => {
-    watch.allow(
-      400,
-      /\/api\/founder\/settings$/,
-      "ligar as boas-vindas sem canal/texto é recusado (esperado)",
-      "PATCH",
-    );
     await withSessions(browser, watch, async (open) => {
       const m = (await open(F.uid)).page;
       await m.goto("/gestao/integracoes");
       // Planilha: sem endereço configurado, "Tentar novamente" responde sem quebrar.
       await m.getByRole("button", { name: "Tentar novamente" }).click();
       await expect(m.getByText("Não configurada").first()).toBeVisible();
-
-      // Ligar as boas-vindas sem canal/texto é recusado.
-      await m.getByRole("switch", { name: /boas-vindas/i }).click();
-      await m.getByRole("button", { name: "Salvar" }).last().click();
-      await expect(m.getByText(/canal|texto/i).first()).toBeVisible();
-      expect(
-        one<{ welcome_enabled: number }>("SELECT welcome_enabled FROM settings WHERE id = 1")?.welcome_enabled,
-      ).toBe(0);
-
-      await m.getByLabel(/ID do canal/i).fill("123456789012345678");
-      await m.getByLabel(/Texto da mensagem/i).fill("Bem-vindo, {usuario}! Leia as regras do clã.");
-      await expect(m.getByText(/@NovoMembro/)).toBeVisible();
-      await expect(m.getByText(/Prévia na tela: não envia nada ao Discord/i)).toBeVisible();
-      await m.getByRole("button", { name: "Salvar" }).last().click();
-      await expect
-        .poll(
-          () => one<{ welcome_enabled: number }>("SELECT welcome_enabled FROM settings WHERE id = 1")?.welcome_enabled,
-        )
-        .toBe(1);
+      // A configuração manual de boas-vindas foi removida: a tela não a oferece mais.
+      await expect(m.getByRole("switch", { name: /boas-vindas/i })).toHaveCount(0);
+      await expect(m.getByLabel(/ID do canal/i)).toHaveCount(0);
     });
 
     // A rota que o bot do Discord consome (sem Discord): chave certa → 200 com a configuração; sem chave/errada → 403.
@@ -350,7 +328,7 @@ test.describe("Fundador (Membros, Divisões, Configurações, Integrações)", (
     expect(key, "BOT_API_KEY precisa existir no .dev.vars").toBeTruthy();
     const ok = await request.get(`${BASE_URL}/api/bot/config`, { headers: { authorization: `Bearer ${key}` } });
     expect(ok.status()).toBe(200);
-    expect(await ok.json()).toMatchObject({ enabled: true, channelId: "123456789012345678" });
+    expect(await ok.json()).toMatchObject({ syncEnabled: true, techLogEnabled: true });
     for (const headers of [{} as Record<string, string>, { authorization: "Bearer chave-errada" }]) {
       expect((await request.get(`${BASE_URL}/api/bot/config`, { headers })).status()).toBe(403); // chave ausente/errada = 403 (decisão documentada)
     }

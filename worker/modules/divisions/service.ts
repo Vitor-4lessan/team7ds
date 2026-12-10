@@ -15,7 +15,7 @@ import { systemEvent } from "../../lib/events";
 import { ApiError } from "../../lib/http-error";
 import { isoOrNull, now } from "../../lib/time";
 import type { Scope } from "../../lib/permissions";
-import { enqueueReconcile } from "../discord/outbox";
+import { enqueueDivisionCreate, enqueueDivisionDelete, enqueueReconcile } from "../discord/outbox";
 import { autoResolveStmts, notifyStmts } from "../notifications/service";
 import { type DivisionCandidate, leadershipReviewDue, planRedistribution, selectEligibleDivision } from "./rules";
 
@@ -354,6 +354,7 @@ export async function createDivision(
   }
   const row = await queryFirst<DivRow>(d1, sqlf`${DIVISION_SELECT} WHERE lower(d.name) = lower(${input.name})`);
   if (!row) throw new ApiError("INTERNAL_ERROR");
+  await runBatch(d1, [enqueueDivisionCreate(row.id, row.name, at)]);
   await noLeaderNotice(d1, row.id, row.name, at);
   const [v] = await toViews(d1, [row], a.isFounder, true);
   return v as DivisionView;
@@ -481,6 +482,7 @@ export async function deleteDivision(d1: D1Database, a: AuthContext, id: number)
   await runBatch(d1, [
     guardStmt(sqlf`NOT EXISTS (SELECT 1 FROM players WHERE division_id = ${id})`),
     guardStmt(sqlf`NOT EXISTS (SELECT 1 FROM events WHERE division_id = ${id} AND type <> 'SETTINGS_CHANGED')`),
+    enqueueDivisionDelete(id, now()),
     sqlf`DELETE FROM divisions WHERE id = ${id}`,
     // Não há gatilho de DELETE: avisa a planilha (a linha da divisão fica, marcada como inativa; nada se apaga lá).
     sqlf`INSERT OR IGNORE INTO outbox (kind, ref, dedupe_key, status, tries, next_try_at)

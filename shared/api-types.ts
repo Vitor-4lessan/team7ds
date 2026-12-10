@@ -27,7 +27,6 @@ import type {
   Role,
   SheetStatus,
   SlotState,
-  WelcomeResult,
 } from "./constants";
 
 export type Iso = string;
@@ -111,6 +110,11 @@ export interface MeResponse {
   waitingDivision: boolean;
   /** Vínculo Discord (o ID técnico nunca é exposto). */
   discord: { linked: boolean; linkedAt: Iso | null; syncStatus: DiscordSyncStatus };
+  /** Os contatos da própria pessoa (nunca de terceiros). Bloco ausente = ainda não informado. */
+  contacts: {
+    discord: { display: string; username: string } | null;
+    whatsapp: { name: string; number: string } | null;
+  };
   notificationsUnread: number;
   unseenNotices: number;
   createdAt: Iso;
@@ -142,6 +146,8 @@ export interface SheetStatusView {
   lastOkAt: Iso | null;
   pending: number;
   failed: number;
+  /** Motivo mais recente de recusa/erro de um item ainda não enviado (texto curto, sem dados pessoais); null se não há. */
+  lastError: string | null;
 }
 
 export interface StaffSummary {
@@ -294,11 +300,6 @@ export interface ModSettings {
   discordEnabled: boolean;
   discordInviteUrl: string;
   whatsappCommunityUrl: string;
-  welcomeEnabled: boolean;
-  welcomeChannelId: string | null;
-  welcomeText: string | null;
-  welcomeLastResult: WelcomeResult | null;
-  welcomeLastAt: Iso | null;
   adminVisibleFields: AdminField[];
   /** Interruptores do Fundador (nunca desligam segurança, só automações). */
   autoAllocationEnabled: boolean;
@@ -550,7 +551,11 @@ export interface Ok {
  * PUT    /founder/admin-fields                -> { fields: AdminField[] }
  * PUT    /founder/moderators/:id              -> Ok
  *
+ * GET    /push/config                         -> { enabled, publicKey, subscribed }
+ * POST   /push/subscribe                      -> Ok   (aparelho atual)
+ * POST   /push/unsubscribe                    -> Ok
+ * POST   /me/contact                          -> Ok   (senha + um bloco de contato novo; só membro)
+ * PUT    /manage/members/:id/discord          -> Ok   (equipe troca o Discord de um membro)
  * GET    /bot/config                          -> BotConfig             (Authorization: Bearer <BOT_API_KEY>)
- * POST   /bot/welcome-report                  -> Ok
  */
 export type ApiContractNote = never;

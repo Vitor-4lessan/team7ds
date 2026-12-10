@@ -90,6 +90,7 @@ export function makeMe(over: Partial<MeResponse> = {}): MeResponse {
     subadminOf: [],
     waitingDivision: false,
     discord: { linked: false, linkedAt: null, syncStatus: "NOT_LINKED" },
+    contacts: { discord: null, whatsapp: { name: "Maria Zap", number: "11912345678" } },
     notificationsUnread: 0,
     division: null,
     integrationStatus: "NOT_APPLICABLE",

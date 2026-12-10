@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   completeJob,
   desiredFor,
+  enqueueDivisionCreate,
+  enqueueDivisionDelete,
   enqueueMessage,
   enqueueReconcile,
+  listDivisionStructures,
   failJob,
   leaseJobs,
   retryJobs,
@@ -346,5 +349,68 @@ describe("vínculo por código", () => {
         .discord_sync_status,
     ).toBe("UNLINK_PENDING");
     void all;
+  });
+});
+
+describe("estrutura de divisão no Discord (criada e apagada pelo bot)", () => {
+  const RES = {
+    categoryId: "700000000000000001",
+    chatChannelId: "700000000000000002",
+    voiceChannelId: "700000000000000003",
+    memberRoleId: "700000000000000004",
+    subadminRoleId: "700000000000000005",
+  };
+
+  it("criar: tarefa única por divisão; o bot devolve os IDs e o site os guarda", async () => {
+    const { db } = world();
+    const div = seedDivision(db, "Alfa");
+    await runBatch(d1(db), [enqueueDivisionCreate(div, "Alfa", T0)]);
+    await runBatch(d1(db), [enqueueDivisionCreate(div, "Alfa", T0 + 1)]);
+    expect(count(db, "SELECT 1 FROM discord_outbox WHERE kind = 'DIVISION_CREATE'")).toBe(1);
+    const [job] = await leaseJobs(d1(db), "bot");
+    expect(job).toMatchObject({ kind: "DIVISION_CREATE", payload: { divisionId: div, name: "Alfa" } });
+    await completeJob(d1(db), job!.id, job!.leaseToken, RES);
+    expect(await listDivisionStructures(d1(db))).toEqual([{ divisionId: div, ...RES }]);
+  });
+
+  it("apagar: o payload leva os IDs gravados e, concluída a tarefa, a linha some; sem estrutura criada, nada é enfileirado", async () => {
+    const { db } = world();
+    const div = seedDivision(db, "Beta");
+    await runBatch(d1(db), [enqueueDivisionDelete(div, T0)]);
+    expect(count(db, "SELECT 1 FROM discord_outbox")).toBe(0); // a divisão nunca teve estrutura criada pelo bot
+    db.raw
+      .prepare(
+        "INSERT INTO discord_divisions (division_id, category_id, chat_channel_id, voice_channel_id, member_role_id, subadmin_role_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(div, RES.categoryId, RES.chatChannelId, RES.voiceChannelId, RES.memberRoleId, RES.subadminRoleId, T0);
+    await runBatch(d1(db), [enqueueDivisionDelete(div, T0)]);
+    const [job] = await leaseJobs(d1(db), "bot");
+    expect(job).toMatchObject({ kind: "DIVISION_DELETE", payload: { divisionId: div, ...RES } });
+    await completeJob(d1(db), job!.id, job!.leaseToken);
+    expect(count(db, "SELECT 1 FROM discord_divisions")).toBe(0);
+  });
+
+  it("automação do Discord desligada: nada é criado nem apagado", async () => {
+    const { db } = world();
+    const div = seedDivision(db, "Gama");
+    db.raw.prepare("UPDATE settings SET discord_sync_enabled = 0").run();
+    await runBatch(d1(db), [enqueueDivisionCreate(div, "Gama", T0)]);
+    expect(count(db, "SELECT 1 FROM discord_outbox")).toBe(0);
+  });
+
+  it("a 2ª mensagem do clã também respeita o interruptor da mensagem do clã", async () => {
+    const { db } = world();
+    await runBatch(d1(db), [
+      enqueueMessage({
+        kind: "SEND_MESSAGE",
+        template: "CLAN_WELCOME_2",
+        discordUserId: SNOW,
+        divisionId: null,
+        at: T0,
+        delayMs: 0,
+      }),
+    ]);
+    db.raw.prepare("UPDATE settings SET msg_clan_welcome_enabled = 0").run();
+    expect(await leaseJobs(d1(db), "bot")).toHaveLength(0);
   });
 });

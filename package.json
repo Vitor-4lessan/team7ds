@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build && node scripts/assemble-deploy.mjs",
-    "preview": "vite preview",
+    "preview": "vite build && vite preview",
     "deploy": "npm run build:deploy && npm run deploy:cron && npm run deploy:site",
     "build:deploy": "npm run typecheck && vite build && node scripts/assemble-deploy.mjs --require-real-db",
     "deploy:site": "node scripts/deploy.mjs site",

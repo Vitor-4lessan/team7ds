@@ -11,6 +11,7 @@ import { isoOrNull, now } from "../../lib/time";
 import { likePattern, personRefOrNull } from "../../lib/view";
 import { principal } from "../../middleware/permit";
 import { enqueueReconcile } from "../discord/outbox";
+import { unlink } from "../discord/link";
 import { processWaitlist } from "../divisions/service";
 import { autoResolveStmts, notifyStmts } from "../notifications/service";
 
@@ -147,6 +148,42 @@ async function loadTarget(d1: D1Database, id: number): Promise<Target> {
   );
   if (!t) throw new ApiError("NOT_FOUND");
   return t;
+}
+
+/**
+ * Troca de Discord (a pessoa avisa a administração): o Fundador, um Administrador com `manageMemberFlags` ou um Subadmin
+ * da divisão da pessoa (grant `manageDivisionMemberFlags`) grava o novo Discord e libera um novo vínculo. Se já havia
+ * vínculo, o bot remove os cargos internos e o desfaz; depois a própria pessoa gera um código novo no Perfil.
+ */
+export async function changeDiscordContact(
+  d1: D1Database,
+  a: AuthContext,
+  id: number,
+  input: { discordDisplay?: string | undefined; discordUsername?: string | undefined },
+): Promise<void> {
+  const t = await loadTarget(d1, id);
+  if (t.is_founder === 1) throw new ApiError("FORBIDDEN", { message: FOUNDER_MSG });
+  if (!allowed(a, t, "manageMemberFlags", "manageDivisionMemberFlags")) throw new ApiError("FORBIDDEN");
+  if (t.role === "ADMIN" && !a.isFounder)
+    throw new ApiError("FORBIDDEN", { message: "Só o Fundador altera o Discord de um Administrador." });
+  if (t.member_status !== "ACTIVE" && t.member_status !== "INACTIVE")
+    throw new ApiError("STATE_CHANGED", { message: "Esta pessoa não é membro do clã." });
+  const cur = await queryFirst<{ comm_platform: string; linked: number }>(
+    d1,
+    sqlf`SELECT comm_platform, (discord_user_id IS NOT NULL) AS linked FROM players WHERE id = ${id}`,
+  );
+  if (!cur) throw new ApiError("NOT_FOUND");
+  const at = now();
+  await runBatch(d1, [
+    guardStmt(sqlf`(SELECT comm_platform FROM players WHERE id = ${id}) = ${cur.comm_platform}`),
+    sqlf`UPDATE players SET discord_display = ${input.discordDisplay ?? null}, discord_username = ${input.discordUsername ?? null},
+                            comm_platform = CASE comm_platform WHEN 'WHATSAPP' THEN 'BOTH' ELSE comm_platform END
+         WHERE id = ${id}`,
+    // o código que estava aberto era do Discord antigo: deixa de valer
+    sqlf`UPDATE discord_link_codes SET invalidated_at = ${at} WHERE player_id = ${id} AND used_at IS NULL AND invalidated_at IS NULL`,
+    eventFor({ type: "DISCORD_CHANGED", at, actorId: a.player.id, divisionId: t.division_id }, forPlayerId(id)),
+  ]);
+  if (cur.linked === 1) await unlink(d1, id);
 }
 
 const FOUNDER_MSG = "O Fundador não pode ser alterado pelo site.";

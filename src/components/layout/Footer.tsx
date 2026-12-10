@@ -3,7 +3,7 @@ import { SOCIAL_LINKS } from "@/content/clan";
 import { DocLinks } from "./DocLinks";
 import { Wordmark } from "./Wordmark";
 
-/** Rodapé compacto: marca + lema, redes (só TikTok e Instagram) e direitos, numa faixa baixa. Nunca mostra Discord nem WhatsApp. */
+/** Rodapé compacto: marca + lema, redes (só o TikTok) e direitos, numa faixa baixa. Nunca mostra Discord nem WhatsApp. */
 export function Footer() {
   return (
     <footer className="relative z-[1] border-t border-border bg-surface">

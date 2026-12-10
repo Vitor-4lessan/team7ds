@@ -1,4 +1,4 @@
-# 🏆 7DS E-SPORTS | Seven Deadly Sins | Team 7DS
+# 🏆 7DS E-SPORTS | Seven Deadly Sins | TEAM 7DS
 
 <div align="center">
 
@@ -7,15 +7,15 @@
 ![Estilo](https://img.shields.io/badge/Estilo-Casual%20%26%20Competitivo-blue?style=for-the-badge)
 ![Recrutamento](https://img.shields.io/badge/Recrutamento-OFF-critical?style=for-the-badge)
 
-**"Ordem no Caos — Não somos caóticos, somos precisos."**
+**"Ordem no Caos — não somos caóticos, somos precisos."**
 
-[🌐 Website atual](https://team7ds.rf.gd/) • [💬 Discord](https://discord.gg/qfExskmNHA) • [📸 Instagram](https://instagram.com/team_7.d.s/) • [🎵 TikTok](https://tiktok.com/@team_7.d.s)
+[🌐 Website atual](https://team7ds.rf.gd/) • [💬 Discord](https://discord.gg/qfExskmNHA) • [🎵 TikTok](https://www.tiktok.com/@team7ds.bs/)
 
 </div>
 
 ---
 
-> **Sobre o "Website atual":** `https://team7ds.rf.gd/` é o site provisório usado hoje pelo clã. Ele é substituído pelo endereço `https://team7ds.pages.dev` quando o novo site do clã entrar no ar.
+> **Recrutamento e painel dos membros:** `https://team7ds.pages.dev`. Os convites de recrutamento do Discord não aparecem aqui nem nos textos do clã: o site entrega a cada candidato o link da sua vaga. O convite público é o do **Chat-Geral**.
 
 ---
 
@@ -39,6 +39,8 @@ Ambos os perfis coexistem em harmonia dentro da mesma estrutura. A comunidade fu
 | **Marca Principal**   | `7DS E-SPORTS`                                                      |
 | **Nome Comunitário**  | `Seven Deadly Sins 『7DS』`                                         |
 | **Tag Oficial**       | `『7DS』`                                                           |
+| **Padrão de Nome**    | `Nome \| TEAM 7DS` (WhatsApp e Discord)                             |
+| **Lema**              | Ordem no Caos — não somos caóticos, somos precisos.                 |
 | **Logotipo**          | Texto `[7DS] E-SPORTS`, desenhado só com tipografia (sem imagem)    |
 | **Jogo Foco**         | Blood Strike (BR)                                                   |
 | **ID do Clã no Jogo** | `568353`                                                            |
@@ -76,24 +78,26 @@ Ambos os perfis coexistem em harmonia dentro da mesma estrutura. A comunidade fu
 
 ### 📱 Redes Sociais
 
-- **Instagram:** [@team_7.d.s](https://instagram.com/team_7.d.s/) _(Clips • Highlights • Evolução)_
-- **TikTok:** [@team_7.d.s](https://tiktok.com/@team_7.d.s/) _(Clips • Highlights • Evolução)_
+- **TikTok:** [@team7ds.bs](https://www.tiktok.com/@team7ds.bs/) _(Clips • Highlights • Evolução)_ · nome de exibição "7DS E-SPORTS".
 
-### 💬 Comunidade & Comunicação
+## 💻 Site do Clã
 
-- **Servidor do Discord:** `𝚃𝙴𝙰𝙼『7𝙳𝚂』𝙴-𝚂𝙿𝙾𝚁𝚃𝚂` — [Acessar Discord](https://discord.gg/qfExskmNHA)
-- **Comunidade WhatsApp:** `𝕋𝔼𝔸𝕄『7DS』E-SPORTS` — [Entrar na Comunidade](https://chat.whatsapp.com/IwGVMwis7TO42GHUQnNp3x)
+O site `https://team7ds.pages.dev` concentra o recrutamento e a gestão do clã:
 
----
+- 📝 **Recrutamento online:** cadastro, acompanhamento do teste de avaliação e entrada no clã.
+- 👤 **Painel do membro:** situação, divisão, contatos (Discord e WhatsApp) e vínculo do Discord.
+- 🔔 **Notificações no aparelho** (Windows, Android e iPhone com o site instalado), com texto genérico: os detalhes ficam no site, depois do login.
+- 🛠️ **Gestão** da equipe: inscrições, avaliações, membros, divisões, permissões e histórico.
 
 ## 🤖 Bot Oficial do Discord
 
 O servidor conta com o bot oficial **`『7𝙳𝚂』𝙴-𝚂𝙿𝙾𝚁𝚃𝚂`**, que trabalha em conjunto com o site de recrutamento e gestão. Ele é responsável por:
 
-- 👋 **Boas-vindas:** mensagem de boas-vindas para quem entra no servidor (texto e canal definidos pelo Fundador no site) e mensagens de boas-vindas ao clã e à divisão quando a pessoa recebe esses cargos.
+- 👋 **Mensagens automáticas:** boas-vindas ao servidor, ao clã (duas mensagens, em dois canais) e à divisão; aviso de novos Administradores e de novos Subadministradores (este também no chat dos subadmins).
+- 🏗️ **Estrutura das divisões:** quando uma divisão é criada no site, o bot cria a categoria, o chat geral, o chat de voz e os cargos de membros e de subadmins; quando ela é apagada no site, remove o que criou.
 - 🔗 **Vínculo de conta:** o comando `/vincular` liga o seu Discord à sua conta do site, usando um código gerado na sua página.
 - 🎖️ **Cargos automáticos:** mantém os cargos do Discord iguais à situação oficial do site (clã, divisão, liderança, administradores, recrutamento).
-- 📥 **Aviso de novos cadastros** à equipe e **aviso de novos Administradores e Subadministradores**.
+- 📥 **Aviso de novos cadastros** à equipe.
 - 🚪 **Limpeza do recrutamento:** remove do servidor quem fez o teste pelo Discord, não foi aprovado e não era do servidor antes.
 
 O bot **não decide nada sozinho**: ele só executa o que o site manda. O passo a passo completo do bot está em `especificacao_funcional_team7ds.md` (seção 14).

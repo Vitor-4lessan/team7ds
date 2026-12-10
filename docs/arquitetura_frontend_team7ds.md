@@ -20,8 +20,8 @@ Aliases de importação: `@` → `src/`, `@shared` → `shared/` (`vite.config.t
 ## 2. Organização das pastas
 
 ```
-index.html              base da página (meta de SEO/redes sociais, favicon, theme-init.js)
-public/                 _headers (CSP, cabeçalhos e noindex das áreas privadas), robots.txt, sitemap.xml, og-image.jpg, favicon.ico, theme-init.js
+index.html base da página (meta de SEO/redes sociais, favicon, manifest, theme-init.js)
+public/                 _headers (CSP, cabeçalhos e noindex das áreas privadas), robots.txt, sitemap.xml, og-image.jpg, favicon.ico, theme-init.js, sw.js (service worker do push), manifest.webmanifest, icon-192.png, icon-512.png, apple-touch-icon.png
 src/
   main.tsx              entrada: zodConfig → QueryClientProvider → BrowserRouter → <App/>
   app/
@@ -37,7 +37,7 @@ src/
     mod/                Members · Divisions · BanRequests · Integrations · Permissions · Settings
   features/             lógica por assunto (hooks + peças específicas)
     account/            hooks (useMe, usePublicStatus, useLogout), ApplyForm, LoginForm, Steps,
-                        EnterButton, DiscordLink, formUtils
+                        EnterButton, DiscordLink, Contacts, PushSettings, formUtils
     player/             EvaluationPanel, Timeline, hooks
     staff/              hooks, actions, EventItem
     mod/                hooks, SaveBar
@@ -63,7 +63,7 @@ src/
     permissionLabels.ts nomes em português das permissões
     format.ts           datas (fuso de Brasília) e telefone
     theme.ts · media.ts tema e movimento reduzido · hooks de media query
-    page.ts             usePageTitle · seo.ts  useSeo (robots, descrição e canônico por rota)
+    page.ts             usePageTitle · seo.ts  useSeo (robots, descrição e canônico por rota) · push.ts  apoio ao push do navegador
     smoothScroll.ts · fx/  rolagem suave · algoritmos dos efeitos (`flowField.ts` = fundo animado, `scramble.ts` = quadros do efeito de letras embaralhadas)
     cn.ts · zodConfig.ts   mescla de classes · Zod sem eval
   styles/               fonts.css · tokens.css · globals.css  (DESIGN)
@@ -74,7 +74,7 @@ src/
 
 **Endereço e páginas indexáveis (`src/content/site.ts`):** `SITE_URL` (`https://team7ds.pages.dev`), `SITE_NAME`, `DEFAULT_DESCRIPTION` e `INDEXABLE` (as 5 páginas públicas, cada uma com descrição própria). É a **única fonte** para o código; `index.html`, `public/robots.txt` e `public/sitemap.xml` repetem o endereço e precisam concordar com ele (§14).
 
-**Conteúdo do clã (`src/content/clan.ts`):** copia marca, comunidade, tag, jogo, ID do clã, lema, pilares, 10 regras, 4 etapas de "Como entrar" e as **únicas redes exibidas** (TikTok e Instagram). A fonte da verdade é o `README.md`; **toda mudança lá deve ser replicada aqui à mão**. Discord e WhatsApp **nunca** aparecem em páginas públicas. `src/content/legal.ts` descreve o que o sistema realmente coleta; se o código passar a coletar algo novo, atualize o arquivo e `LEGAL_UPDATED` (os textos exigem revisão humana antes de publicar).
+**Conteúdo do clã (`src/content/clan.ts`):** copia marca, comunidade, tag, jogo, ID do clã, lema, pilares, 10 regras, 4 etapas de "Como entrar" e a **rede exibida** (TikTok `@team7ds.bs`) e o contato do fundador (Instagram `@vitor_4lessan`, só na página Contato). A fonte da verdade é o `README.md`; **toda mudança lá deve ser replicada aqui à mão**. Discord e WhatsApp **nunca** aparecem em páginas públicas. `src/content/legal.ts` descreve o que o sistema realmente coleta; se o código passar a coletar algo novo, atualize o arquivo e `LEGAL_UPDATED` (os textos exigem revisão humana antes de publicar).
 
 ---
 
@@ -89,7 +89,7 @@ Todas as telas, exceto a Home, são carregadas **sob demanda** (`lazy`), de modo
 | `/login` | Entrar | visitante (com sessão → `/painel`) |
 | `/privacidade` · `/termos` · `/contato` | páginas institucionais | todos |
 | `/painel` | Meu processo | sessão |
-| `/painel/perfil` | Perfil (somente leitura) | sessão |
+| `/painel/perfil` | Perfil: dados, **Contatos** (incluir o outro canal, com senha), vínculo do Discord (só com Discord informado) e **Notificações no aparelho** | sessão |
 | `/gestao` | Resumo | `resumo` |
 | `/gestao/notificacoes` | Notificações | `notificacoes` |
 | `/gestao/inscricoes` · `/gestao/inscricoes/:id` | Inscrições e detalhe | `inscricoes` |
@@ -150,11 +150,11 @@ Três camadas, da mais genérica à mais ligada ao produto (a aparência de cada
 
 Componentes de comportamento relevante:
 
-- **`StatusBadge axis=… code=…`** traduz um **código do servidor** em texto e tom (`lib/labels.ts`: `application`, `attempt`, `member`, `integration`, `slot`, `sheet`, `welcome`, `role`). Código desconhecido vira **"Estado desconhecido"**, nunca o código cru. Todo estado aparece **com texto** (cor nunca é o único sinal).
+- **`StatusBadge axis=… code=…`** traduz um **código do servidor** em texto e tom (`lib/labels.ts`: `application`, `attempt`, `member`, `integration`, `slot`, `sheet`, `role`). Código desconhecido vira **"Estado desconhecido"**, nunca o código cru. Todo estado aparece **com texto** (cor nunca é o único sinal).
 - **`DataTable`**: tabela larga (≥ 900 px) rola **dentro da própria região** (focável por teclado, com nome); em telas estreitas vira **cartões**. A coluna `primary` vira link da linha (`rowHref`); "Carregar mais" leva o foco ao primeiro item novo. Estados internos: carregando (esqueleto), erro (com tentar de novo), vazio.
 - **`ConfirmDialog`**: confirmação para ações irreversíveis ou críticas (permissão sensível, desativar divisão, aprovar banimento…). Ao fechar, devolve o foco a quem o abriu; quando esse elemento some junto com a ação (item de menu que desmonta), a tela passa `returnFocusTo` para apontar onde o foco deve voltar (ex.: o botão de ações da linha em Membros).
 - **`SaveBar`** (`features/mod`): botão **Salvar** da seção, desabilitado sem alterações ("Sem alterações."), com `loading` e o erro do servidor; as telas de Configurações enviam **só o que mudou**.
-- **`EvaluationPanel`**, **`Timeline`**, **`DiscordLink`**, **`Steps`**, **`EnterButton`**: peças das telas do jogador e da Home.
+- **`EvaluationPanel`**, **`Timeline`**, **`DiscordLink`**, **`Contacts`**, **`PushSettings`**, **`Steps`**, **`EnterButton`**: peças das telas do jogador e da Home (§15).
 - **`fx/`**: o fundo (canvas), o cursor tático e as camadas de tela entram **depois do primeiro conteúdo** (`requestIdleCallback`, com atraso de segurança) e são carregados com `lazy` (§11).
 
 ---
@@ -289,14 +289,14 @@ Listas longas usam `useInfiniteQuery` com **cursor** (`nextCursor` → `?before=
 
 ## 14. SEO e prévias de links
 
-**Expectativa.** Ninguém garante posição no Google: o que o projeto faz é deixar o site **fácil de encontrar e entender** e dar motivo para outros sites apontarem para ele. O endereço `team7ds.pages.dev` é um **subdomínio compartilhado** (funciona e pode ser indexado, mas não é do clã e tem pouca autoridade inicial). Pesquisar o **nome exato** ("7DS E-SPORTS Blood Strike") tende a funcionar primeiro; termos genéricos ("clã Blood Strike") são muito disputados. A indexação leva de dias a semanas, e o recrutamento passa muito mais por **Instagram, TikTok e Discord** do que por busca.
+**Expectativa.** Ninguém garante posição no Google: o que o projeto faz é deixar o site **fácil de encontrar e entender** e dar motivo para outros sites apontarem para ele. O endereço `team7ds.pages.dev` é um **subdomínio compartilhado** (funciona e pode ser indexado, mas não é do clã e tem pouca autoridade inicial). Pesquisar o **nome exato** ("7DS E-SPORTS Blood Strike") tende a funcionar primeiro; termos genéricos ("clã Blood Strike") são muito disputados. A indexação leva de dias a semanas, e o recrutamento passa muito mais por **TikTok e Discord** do que por busca.
 
 ### 14.1 O que o código faz
 
 - **`INDEXABLE`** (`src/content/site.ts`): as únicas rotas que entram nos buscadores: `/`, `/recrutamento`, `/privacidade`, `/termos` e `/contato`, cada uma com descrição própria de 50 a 160 caracteres.
 - **`useSeo()`** (`lib/seo.ts`, ligado uma vez no `AppFrame`) chama `applySeo(pathname)` a cada troca de rota. O caminho é normalizado (sem barra final, `?` nem âncora). **Página indexável:** `robots: index, follow`, descrição própria (em `description`, `og:description` e `twitter:description`), `<link rel="canonical">` e `og:url` = `SITE_URL` + caminho. **Qualquer outra** (login, painel, gestão, página inexistente): `noindex, nofollow`, descrição padrão e sem canônico.
-- **Título:** `<Página> — 7DS E-SPORTS` por `usePageTitle`; antes de o JavaScript rodar vale o `<title>` do `index.html`, "7DS E-SPORTS | Clã brasileiro de Blood Strike".
-- **`index.html`:** `description`; Open Graph (`og:site_name`, `og:locale = pt_BR`, título, descrição, `og:image` com **endereço absoluto** `https://team7ds.pages.dev/og-image.jpg`, tipo `image/jpeg`, 1200 × 630 e texto alternativo); Twitter Card `summary_large_image` equivalente; `<link rel="icon" type="image/x-icon" sizes="any">` (o `favicon.ico` **não** serve como imagem de prévia); `canonical` da home; e **JSON-LD** `Organization` (nome, nome alternativo "Seven Deadly Sins", endereço, descrição e `sameAs` com o TikTok e o Instagram do clã).
+- **Título:** `7DS E-SPORTS — <Página>` por `usePageTitle` (a marca vem primeiro); antes de o JavaScript rodar vale o `<title>` do `index.html`, "7DS E-SPORTS — Clã brasileiro de Blood Strike".
+- **`index.html`:** `description`; Open Graph (`og:site_name`, `og:locale = pt_BR`, título, descrição, `og:image` com **endereço absoluto** `https://team7ds.pages.dev/og-image.jpg`, tipo `image/jpeg`, 1200 × 630 e texto alternativo); Twitter Card `summary_large_image` equivalente; `<link rel="icon" type="image/x-icon" sizes="any">`, `<link rel="manifest" href="/manifest.webmanifest">` e `<link rel="apple-touch-icon">` (o `favicon.ico` **não** serve como imagem de prévia); `canonical` da home; e **JSON-LD** `Organization` (nome, nome alternativo "TEAM 7DS", endereço, descrição e `sameAs` com o TikTok do clã).
 
 | Arquivo | Papel |
 | :-- | :-- |
@@ -314,14 +314,14 @@ As áreas privadas **não** são bloqueadas no `robots.txt` de propósito: bloqu
 
 ### 14.2 Depois da publicação: buscadores
 
-1. **Google Search Console** (grátis; o mais importante): *Adicionar propriedade → "Prefixo do URL"* com `https://team7ds.pages.dev/` (não existe propriedade de "domínio" para `pages.dev`). Verificação por **Tag HTML**: o Google dá uma linha `<meta name="google-site-verification" content="…">`; cole-a no `<head>` do `index.html`, antes de `</head>`, rode `npm run deploy:site` e clique em **Verificar**. Em *Sitemaps*, envie `sitemap.xml` (esperado: "Êxito", 5 páginas). Em *Inspeção de URL*, teste `https://team7ds.pages.dev/` com **Testar URL ativa → Solicitar indexação**, e repita para `/recrutamento` e `/contato`. Depois de alguns dias, veja *Páginas* e *Desempenho*; `/login`, `/painel` e `/gestao` aparecerem como "Excluída por noindex" **está correto**.
+1. **Google Search Console** (grátis; o mais importante): *Adicionar propriedade → "Prefixo do URL"* com `https://team7ds.pages.dev/` (não existe propriedade de "domínio" para `pages.dev`). Verificação por **Tag HTML**: o Google dá uma linha `<meta name="google-site-verification" content="…">`; cole-a no `<head>` do `index.html` (**a do clã já está lá**, logo antes de `meta author`; só troque se o Google der outra), rode `npm run deploy:site` e clique em **Verificar**. Em *Sitemaps*, envie `sitemap.xml` (esperado: "Êxito", 5 páginas). Em *Inspeção de URL*, teste `https://team7ds.pages.dev/` com **Testar URL ativa → Solicitar indexação**, e repita para `/recrutamento` e `/contato`. Depois de alguns dias, veja *Páginas* e *Desempenho*; `/login`, `/painel` e `/gestao` aparecerem como "Excluída por noindex" **está correto**.
 2. **Bing Webmaster Tools** (grátis, alimenta também o DuckDuckGo): *Importar do Google Search Console* (mais rápido) ou verificar por meta tag, e enviar o mesmo `sitemap.xml`.
 3. **Conferir como aparece:** *Inspeção de URL → Ver página testada* mostra o que o Google renderizou (título, texto, `noindex` onde esperado); cole o endereço no WhatsApp ou no Discord para ver a prévia (imagem antiga é cache; Discord e Facebook têm depurador próprio); o teste de resultados enriquecidos (`search.google.com/test/rich-results`) valida o JSON-LD da home.
 
 ### 14.3 Conteúdo e links
 
 - Escreva para **pessoas** que procuram um clã (quem somos, requisitos, plataformas, como é o teste, como entrar) e mantenha o texto **atual** (regras, vagas abertas). Use as palavras que o jogador pesquisa ("clã de Blood Strike", "recrutamento", "casual", "competitivo") sem repetição forçada; já estão nos títulos e descrições. Imagens do clã levam **texto alternativo** descritivo.
-- Para um site novo, o que mais pesa são **links que apontam para ele**. Ponha o endereço exato `https://team7ds.pages.dev/` na bio do Instagram e do TikTok (`@team_7.d.s`), no servidor do Discord (boas-vindas, regras, descrição), nos grupos e comunidades de WhatsApp, na descrição de vídeos e posts de recrutamento e em perfis de jogadores e parceiros que topem divulgar.
+- Para um site novo, o que mais pesa são **links que apontam para ele**. Ponha o endereço exato `https://team7ds.pages.dev/` na bio do TikTok (`@team7ds.bs`), no servidor do Discord (boas-vindas, regras, descrição), nos grupos e comunidades de WhatsApp, na descrição de vídeos e posts de recrutamento e em perfis de jogadores e parceiros que topem divulgar.
 - O **site provisório antigo** (`team7ds.rf.gd`) não deve ser apagado: deixe no ar com um aviso e um link para o novo (o "Mudança de endereço" do Google não funciona em subdomínios gratuitos).
 - **Evite** pacote de links, troca de links em massa, texto escondido e palavras-chave repetidas: o Google pune e não ajuda.
 
@@ -346,3 +346,30 @@ Um domínio próprio (por exemplo `.com.br`, comprado em registro como o registr
 | Sempre que mudar regras ou vagas | atualizar o texto da home e o `lastmod` do `sitemap.xml` |
 | Sempre que criar página pública | `INDEXABLE` + `sitemap.xml` + `npm run test:all` |
 | Todo mês | PageSpeed da home; conferir que `/login` e `/gestao` continuam fora dos resultados |
+
+---
+
+## 15. Contatos, notificações no aparelho e instalação (PWA)
+
+Três cartões do **Perfil** (`/painel/perfil`) e uma tela de gestão cuidam disso. Todos seguem as regras gerais: nada aparece como "feito" antes da resposta da API (§5) e o erro da API aparece junto da ação (§6).
+
+### 15.1 Contatos (`features/account/Contacts.tsx`)
+
+- Lista os contatos da própria pessoa (`me.contacts.discord` e `me.contacts.whatsapp`, nunca de terceiros); o que falta aparece como "Não informado".
+- Quem **ainda não é membro** vê o aviso de que poderá incluir o outro contato depois de aprovado; **membro** (ativo ou inativo) que só tem um canal vê o botão **Adicionar Discord** (ou **Adicionar WhatsApp**) para incluir o outro: dois campos do bloco novo (Discord: nome de exibição e usuário; WhatsApp: nome e número com DDD) e **"Sua senha"**. Salvar chama `POST /me/contact` (`useAddContact`, que invalida `keys.me` e `keys.meEvents`); senha errada mostra "Senha incorreta." e o limite de tentativas vem como `RATE_LIMITED`.
+- Um contato **já informado não se troca aqui**: o cartão manda avisar a administração. O vínculo do Discord (`DiscordLink`) só é desenhado quando há Discord informado.
+- **Troca de Discord pela equipe:** em *Gestão › Membros*, a ação **Trocar Discord** abre um `ConfirmDialog` com dois campos (nome de exibição e usuário) e chama `PUT /manage/members/:id/discord` (`useChangeMemberDiscord`); fica disponível a quem tem `manageMemberFlags` (Administrador, e só o Fundador para outro Administrador) ou, na própria divisão, `manageDivisionMemberFlags` (Subadmin). Depois a pessoa gera um novo código no Perfil.
+
+### 15.2 Notificações no aparelho (`features/account/PushSettings.tsx`, `lib/push.ts`)
+
+- O cartão consulta `GET /push/config` (com o `endpoint` do aparelho, para saber se já está inscrito). Se o servidor **não tem as chaves** (`enabled: false`), o cartão **não é desenhado**.
+- Sem suporte do navegador (`pushSupported()` falso) mostra um aviso; **no iPhone**, enquanto o site não estiver instalado na tela inicial (`isIos()` e não `isStandalone()`), explica como instalar (Compartilhar › Adicionar à Tela de Início, iOS 16.4 ou mais novo).
+- Com suporte: selo "Ativadas / Desativadas neste aparelho" e botão **Ativar notificações** (ou **Desativar**). Ativar pede a permissão do navegador, **registra o service worker** (`/sw.js`, escopo `/`), cria a inscrição com a chave pública VAPID e a envia em `POST /push/subscribe`; permissão negada mostra o motivo e como liberar; desativar chama `POST /push/unsubscribe` e cancela a inscrição local.
+- A inscrição vale **por aparelho** e fica ligada à conta que a criou; o mesmo navegador numa conta nova passa a pertencer à nova.
+
+### 15.3 Service worker e manifesto
+
+- **`public/sw.js`** só trata dois eventos: `push` (monta a notificação com título "7DS E-SPORTS", texto genérico, ícone e *tag*; aceita como destino apenas caminhos internos do site, com padrão `/painel` quando inválido) e `notificationclick` (foca a janela aberta e navega até o destino, ou abre uma nova). **Não guarda páginas nem dados** (nenhum cache). É servido com `Cache-Control: no-cache`.
+- **`manifest.webmanifest`:** nome "7DS E-SPORTS", nome curto "7DS", `display: standalone`, início em `/painel`, escopo `/`, cores `#060606` e ícones de 192 e 512 px; `apple-touch-icon.png` serve ao iPhone. Isso torna o site **instalável**.
+- **Texto da notificação:** sempre genérico ("Você tem um aviso novo. Toque para abrir."); detalhes só no site, depois do login. Destinos: `/gestao/notificacoes` para a equipe e `/painel` para o jogador.
+- A **CSP** não precisa de exceção: o service worker é do próprio domínio e o navegador não faz chamada a terceiros.

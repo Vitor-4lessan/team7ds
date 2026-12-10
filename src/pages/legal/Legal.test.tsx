@@ -43,15 +43,11 @@ describe("páginas institucionais", () => {
     expect(all).not.toMatch(/discord\.gg|discord\.com\/invite|chat\.whatsapp|wa\.me|568353/i);
   });
 
-  it("Contato: redes do clã e Instagram do fundador, em nova aba e com rel seguro", () => {
+  it("Contato: TikTok do clã e Instagram do fundador, em nova aba e com rel seguro", () => {
     renderWithProviders(<ContactPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Fale com a equipe" })).toBeVisible();
     const links = screen.getAllByRole("link").filter((l) => l.getAttribute("href")?.startsWith("https://"));
-    expect(links.map((l) => l.getAttribute("href"))).toEqual([
-      "https://tiktok.com/@team_7.d.s/",
-      "https://instagram.com/team_7.d.s/",
-      FOUNDER.href,
-    ]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["https://www.tiktok.com/@team7ds.bs/", FOUNDER.href]);
     expect(screen.getByRole("heading", { level: 2, name: "FUNDADOR E DESENVOLVEDOR" })).toBeVisible();
     for (const l of links) {
       expect(l).toHaveAttribute("target", "_blank");

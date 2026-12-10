@@ -179,6 +179,8 @@ export const SHEET_EVENT_TYPES = [
   "DIVISION_ALLOCATED",
   "DISCORD_LINKED",
   "DISCORD_UNLINKED",
+  "CONTACT_ADDED",
+  "DISCORD_CHANGED",
 ] as const satisfies readonly EventType[];
 const SHEET_EVENT_SET: ReadonlySet<string> = new Set(SHEET_EVENT_TYPES);
 
@@ -330,13 +332,25 @@ export async function processOutbox(env: Bindings): Promise<OutboxRun> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as {
         ok?: boolean;
+        error?: unknown;
         results?: Array<{ key: string; ok: boolean; error?: string }>;
       };
-      if (!json || !Array.isArray(json.results))
-        throw new Error(json?.ok === false ? "rejeitado pela planilha" : "resposta inválida");
+      if (!json || !Array.isArray(json.results)) {
+        // O Apps Script recusou o LOTE inteiro (assinatura, segredo, corpo, trava...). O motivo vem em `error` (já curto e sem
+        // dados pessoais, ver errText_ em sheets/Code.gs); guardamos só texto simples e curto, para aparecer em Integrações.
+        const why =
+          typeof json?.error === "string"
+            ? json.error
+                .replace(/[^\p{L}\p{N} .,:;()'"\-_/]/gu, " ")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 100)
+            : "";
+        throw new Error(json?.ok === false ? `rejeitado pela planilha${why ? `: ${why}` : ""}` : "resposta inválida");
+      }
       results = new Map(json.results.map((r) => [r.key, { ok: r.ok === true, error: r.error }]));
     } catch (e) {
-      requestError = e instanceof Error ? e.message.slice(0, 120) : "falha de rede";
+      requestError = e instanceof Error ? e.message.slice(0, 140) : "falha de rede";
     }
   }
 

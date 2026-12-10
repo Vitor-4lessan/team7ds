@@ -10,6 +10,10 @@ export interface Bindings {
   SHEETS_WEBAPP_URL?: string;
   SHEETS_HMAC_SECRET?: string;
   BOT_API_KEY?: string;
+  /** Notificações push (VAPID). Ausentes = push desligado (o site funciona igual). */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 
 export type PlayerRow = typeof players.$inferSelect;

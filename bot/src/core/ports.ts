@@ -1,4 +1,6 @@
 // Porta para o Discord: o resto do bot só conhece esta interface (o adaptador de discord.js fica em ../discord).
+import type { DivisionStructure } from "./types.ts";
+
 export interface MemberSnapshot {
   id: string;
   roleIds: ReadonlySet<string>;
@@ -14,4 +16,8 @@ export interface DiscordPort {
   /** O bot consegue gerenciar TODOS estes cargos (hierarquia + permissão Manage Roles)? */
   canManageRoles(roleIds: string[]): Promise<boolean>;
   canKick(userId: string): Promise<boolean>;
+  /** Cria (ou reaproveita, se uma tentativa anterior parou no meio) categoria, 2 canais e 2 cargos da divisão. */
+  createDivisionStructure(o: { name: string; subadminChannelId?: string }): Promise<DivisionStructure>;
+  /** Apaga o que o bot criou; o que já não existe é ignorado. */
+  deleteDivisionStructure(s: DivisionStructure): Promise<void>;
 }

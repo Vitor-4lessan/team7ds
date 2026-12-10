@@ -34,8 +34,36 @@ function legacy(): FakeD1 {
 }
 
 describe("migração 0002 sobre um banco legado (SQLite real, FKs ligadas)", () => {
-  it("existem as 4 migrações em ordem", () => {
-    expect(migrationFiles().map((f) => f.slice(0, 4))).toEqual(["0000", "0001", "0002", "0003"]);
+  it("existem as migrações em ordem", () => {
+    expect(migrationFiles().map((f) => f.slice(0, 4))).toEqual(["0000", "0001", "0002", "0003", "0004", "0005"]);
+  });
+  it("0004 recria a fila do Discord sem perder tarefas e aceita os tipos novos", () => {
+    const db = new FakeD1();
+    applyMigrations(db, (f) => f < "0004");
+    db.exec(
+      `INSERT INTO discord_outbox (kind, payload, dedupe_key, status, next_try_at, not_before_at, created_at, updated_at)
+       VALUES ('SEND_MESSAGE', '{}', 'a', 'PENDING', 1, 1, 1, 1), ('SEND_MESSAGE', '{}', 'b', 'SENT', 1, 1, 1, 1)`,
+    );
+    expect(() =>
+      db.exec(
+        `INSERT INTO discord_outbox (kind, payload, dedupe_key, next_try_at, not_before_at, created_at, updated_at) VALUES ('DIVISION_CREATE', '{}', 'x', 1, 1, 1, 1)`,
+      ),
+    ).toThrow(); // antes: tipo desconhecido
+    applyMigrations(db, (f) => f === "0004_discord_division_structure.sql" || f.startsWith("0004"));
+    expect(q(db, "SELECT dedupe_key, status FROM discord_outbox ORDER BY id")).toEqual([
+      { dedupe_key: "a", status: "PENDING" },
+      { dedupe_key: "b", status: "SENT" },
+    ]);
+    db.exec(
+      `INSERT INTO discord_outbox (kind, payload, dedupe_key, next_try_at, not_before_at, created_at, updated_at) VALUES ('DIVISION_CREATE', '{}', 'x', 1, 1, 1, 1), ('DIVISION_DELETE', '{}', 'y', 1, 1, 1, 1)`,
+    );
+    // o dedupe de tarefas ativas continua valendo
+    expect(() =>
+      db.exec(
+        `INSERT INTO discord_outbox (kind, payload, dedupe_key, next_try_at, not_before_at, created_at, updated_at) VALUES ('DIVISION_CREATE', '{}', 'x', 1, 1, 1, 1)`,
+      ),
+    ).toThrow();
+    expect(q(db, "SELECT count(*) AS n FROM discord_divisions")[0]!.n).toBe(0);
   });
   it("não perde jogadores, tentativas, sessões nem a ligação dos eventos (DROP TABLE faria CASCADE/SET NULL)", () => {
     const db = legacy();

@@ -52,16 +52,24 @@ export function computeDesiredRoles(f: RoleFacts): DesiredRoles {
   return { desired, recruitment: "REMOVE", restoreCommunity: true };
 }
 
-/** Em qual momento cada tipo de cargo gera boas-vindas (o bot só reporta GANHOS reais de cargo). */
-export function messageTemplateForRole(key: string): { template: string; divisionId: number | null } | null {
-  if (key === "COMMUNITY") return { template: "SERVER_WELCOME", divisionId: null };
-  if (key === "CLAN") return { template: "CLAN_WELCOME", divisionId: null };
-  if (key === "ADMINS") return { template: "ADMIN_ROLE_NOTICE", divisionId: null };
+/** Mensagens que cada cargo ganho gera (o bot só reporta GANHOS reais de cargo). Cada item é uma tarefa própria: se uma falhar, a outra não repete. */
+export function messageTemplatesForRole(key: string): Array<{ template: string; divisionId: number | null }> {
+  if (key === "COMMUNITY") return [{ template: "SERVER_WELCOME", divisionId: null }];
+  if (key === "CLAN")
+    return [
+      { template: "CLAN_WELCOME", divisionId: null },
+      { template: "CLAN_WELCOME_2", divisionId: null },
+    ];
+  if (key === "ADMINS") return [{ template: "ADMIN_ROLE_NOTICE", divisionId: null }];
   const d = /^DIVISION:(\d+)$/.exec(key);
-  if (d) return { template: "DIVISION_WELCOME", divisionId: Number(d[1]) };
+  if (d) return [{ template: "DIVISION_WELCOME", divisionId: Number(d[1]) }];
   const s = /^SUBADMIN:(\d+)$/.exec(key);
-  if (s) return { template: "SUBADMIN_ROLE_NOTICE", divisionId: Number(s[1]) };
-  return null;
+  if (s)
+    return [
+      { template: "SUBADMIN_ROLE_NOTICE", divisionId: Number(s[1]) },
+      { template: "SUBADMIN_CHAT_NOTICE", divisionId: Number(s[1]) },
+    ];
+  return [];
 }
 
 export const isRoleKey = (v: string): v is RoleKey =>

@@ -9,7 +9,7 @@ import type {
   OverrideChoice,
   SubadminPermission,
 } from "@shared/constants";
-import type { SettingsPatch } from "@shared/schemas";
+import type { AddContactBody, SettingsPatch } from "@shared/schemas";
 import { api } from "@/lib/api";
 import { useApiMutation } from "@/lib/mutation";
 import { invalidateAfter, keys, POLL_MS } from "@/lib/query";
@@ -139,6 +139,20 @@ export const useSetFlags = () =>
     fn: ({ id, flags }) => api.setFlags(id, flags),
     invalidate: [keys.modMembersAll, keys.staff],
     success: "Marcação salva.",
+  });
+
+export const useChangeMemberDiscord = () =>
+  useApiMutation<{ id: number; discordDisplay: string; discordUsername: string }>({
+    fn: ({ id, ...body }) => api.changeMemberDiscord(id, body),
+    invalidate: [keys.modMembersAll, keys.staff],
+    success: "Discord trocado. A pessoa já pode gerar um novo código de vínculo no Perfil.",
+  });
+
+export const useAddContact = () =>
+  useApiMutation<AddContactBody>({
+    fn: (body) => api.addContact(body),
+    invalidate: [keys.me, keys.meEvents],
+    success: "Contato adicionado.",
   });
 
 export const useRequestBan = () =>

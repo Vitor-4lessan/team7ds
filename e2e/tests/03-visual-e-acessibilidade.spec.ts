@@ -89,15 +89,20 @@ test("[vídeo] Botões da home: Ver regras → Como entrar → Redes sociais des
   // Sem scroll-snap: ele puxava a página no fim da rolagem suave (salto de ~100 px).
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType)).toBe("none");
   const start = await page.evaluate(() => scrollY);
-  await page.getByRole("link", { name: "VER REGRAS" }).click();
-  await page.waitForTimeout(160);
-  const during = await page.evaluate(() => scrollY);
   const goal = await page.evaluate(
     () => (document.getElementById("regras")?.getBoundingClientRect().top ?? 0) + scrollY - 56,
   );
-  expect(during, "a descida é gradual (não salta)").toBeGreaterThan(start);
-  expect(during).toBeLessThan(goal - 5);
+  // Registra cada posição da rolagem: não depende de medir num instante fixo (falhava em máquina lenta).
+  await page.evaluate(() => {
+    const w = window as unknown as { positions: number[] };
+    w.positions = [];
+    addEventListener("scroll", () => w.positions.push(scrollY));
+  });
+  await page.getByRole("link", { name: "VER REGRAS" }).click();
   await expect.poll(() => topOf(page, "regras"), { timeout: 4000 }).toBeLessThanOrEqual(60);
+  const positions = await page.evaluate(() => (window as unknown as { positions: number[] }).positions);
+  const between = positions.filter((y) => y > start && y < goal - 5);
+  expect(between.length, "a descida é gradual (não salta)").toBeGreaterThan(2);
   expect(await topOf(page, "regras")).toBeGreaterThanOrEqual(50);
   expect(new URL(page.url()).pathname + new URL(page.url()).hash, "o endereço não muda").toBe("/");
   // O foco vai ao título da seção (teclado e leitor de tela continuam de onde a pessoa chegou).

@@ -5,7 +5,7 @@ import {
   planRedistribution,
   selectEligibleDivision,
 } from "../modules/divisions/rules";
-import { computeDesiredRoles, messageTemplateForRole, type RoleFacts } from "../modules/discord/roles";
+import { computeDesiredRoles, messageTemplatesForRole, type RoleFacts } from "../modules/discord/roles";
 import { generateLinkCode } from "../modules/discord/link";
 import { LINK_CODE_ALPHABET } from "../../shared/constants";
 
@@ -150,10 +150,15 @@ describe("cargos Discord desejados", () => {
     expect(r.desired).toEqual([]); // sem restaurar nem expulsar: o backend abre pendência
   });
   it("mensagens: cada cargo ganho mapeia um modelo; recrutamento não gera mensagem", () => {
-    expect(messageTemplateForRole("COMMUNITY")?.template).toBe("SERVER_WELCOME");
-    expect(messageTemplateForRole("DIVISION:7")).toEqual({ template: "DIVISION_WELCOME", divisionId: 7 });
-    expect(messageTemplateForRole("SUBADMIN:2")?.template).toBe("SUBADMIN_ROLE_NOTICE");
-    expect(messageTemplateForRole("RECRUIT:1")).toBeNull();
+    expect(messageTemplatesForRole("COMMUNITY").map((m) => m.template)).toEqual(["SERVER_WELCOME"]);
+    expect(messageTemplatesForRole("CLAN").map((m) => m.template)).toEqual(["CLAN_WELCOME", "CLAN_WELCOME_2"]); // 2 canais
+    expect(messageTemplatesForRole("DIVISION:7")).toEqual([{ template: "DIVISION_WELCOME", divisionId: 7 }]);
+    expect(messageTemplatesForRole("SUBADMIN:2")).toEqual([
+      { template: "SUBADMIN_ROLE_NOTICE", divisionId: 2 },
+      { template: "SUBADMIN_CHAT_NOTICE", divisionId: 2 },
+    ]); // divisão + chat dos subadmins
+    expect(messageTemplatesForRole("ADMINS").map((m) => m.template)).toEqual(["ADMIN_ROLE_NOTICE"]);
+    expect(messageTemplatesForRole("RECRUIT:1")).toEqual([]);
   });
 });
 

@@ -41,10 +41,6 @@ describe("segredos: nada sensível em respostas, outbox, planilha ou logs", () =
     await f.client.post(`/api/staff/attempts/${attempt}/result`, { result: "APPROVED" });
     await f.client.post(`/api/manage/slots/${await slotId("WHATSAPP", 1)}/release`);
     await f.client.post(`/api/manage/players/${a.id}/integration`);
-    await f.client.patch("/api/founder/settings", {
-      welcomeChannelId: "123456789012345678",
-      welcomeText: "Oi {usuario}",
-    });
 
     for (const [, c] of clients) {
       for (const p of ["/api/me", "/api/me/events", "/api/public/status"]) await grab(c, p);

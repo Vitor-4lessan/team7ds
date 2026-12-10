@@ -8,42 +8,20 @@ import {
   botJobFailSchema,
   botJobsQuerySchema,
   botLinkCompleteSchema,
-  welcomeReportSchema,
 } from "../../shared/schemas";
-import { guardStmt, queryFirst, runBatch } from "../db/raw";
+import { runBatch } from "../db/raw";
 import { sqlf } from "../db/sqlf";
 import type { AppEnv } from "../env";
-import { systemEvent } from "../lib/events";
 import { OK, readBody, readId, readQuery } from "../lib/http";
 import { now } from "../lib/time";
 import { permit } from "../middleware/permit";
 import { completeLink } from "../modules/discord/link";
 import { botSettings, handleBotEvent } from "../modules/discord/events";
-import { completeJob, failJob, leaseJobs } from "../modules/discord/outbox";
+import { completeJob, failJob, leaseJobs, listDivisionStructures } from "../modules/discord/outbox";
 
 export const botRoutes = new Hono<AppEnv>();
 
 botRoutes.get("/bot/config", permit("bot"), async (c) => c.json(await botSettings(c.env.DB)));
-
-/** O site só mostra "Enviada" depois deste relatório. Evento só quando o resultado muda ou é FAILED. */
-botRoutes.post("/bot/welcome-report", permit("bot"), async (c) => {
-  const body = await readBody(c, welcomeReportSchema);
-  const prev = await queryFirst<{ welcome_last_result: string | null }>(
-    c.env.DB,
-    sqlf`SELECT welcome_last_result FROM settings WHERE id = 1`,
-  );
-  const t = now();
-  const stmts = [
-    guardStmt(
-      sqlf`(SELECT welcome_last_result IS ${prev?.welcome_last_result ?? null} FROM settings WHERE id = 1) = 1`,
-    ),
-    sqlf`UPDATE settings SET welcome_last_result = ${body.result}, welcome_last_at = ${t} WHERE id = 1`,
-  ];
-  if (body.result === "FAILED" || prev?.welcome_last_result !== body.result)
-    stmts.push(systemEvent({ type: "WELCOME_RESULT", at: t, detail: { result: body.result } }));
-  await runBatch(c.env.DB, stmts);
-  return c.json(OK);
-});
 
 // ----- tarefas (polling com lease) ----------------------------------------------------------------------------------
 botRoutes.get("/bot/discord/jobs", permit("bot"), async (c) => {
@@ -53,9 +31,14 @@ botRoutes.get("/bot/discord/jobs", permit("bot"), async (c) => {
 
 botRoutes.post("/bot/discord/jobs/:id/complete", permit("bot"), async (c) => {
   const body = await readBody(c, botJobCompleteSchema);
-  await completeJob(c.env.DB, readId(c), body.leaseToken);
+  await completeJob(c.env.DB, readId(c), body.leaseToken, body.result);
   return c.json(OK);
 });
+
+/** IDs de categoria, canais e cargos que o bot criou para as divisões (o bot lê ao iniciar). */
+botRoutes.get("/bot/discord/divisions", permit("bot"), async (c) =>
+  c.json({ divisions: await listDivisionStructures(c.env.DB) }),
+);
 
 botRoutes.post("/bot/discord/jobs/:id/fail", permit("bot"), async (c) => {
   const body = await readBody(c, botJobFailSchema);

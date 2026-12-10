@@ -8,6 +8,7 @@ import type { Bindings } from "./env";
 import { CRON_CLEANUP, CRON_OUTBOX } from "./crons";
 import { cleanup } from "./jobs/cleanup";
 import { processOutbox } from "./jobs/outbox";
+import { processPush } from "./jobs/push";
 import { reconcile } from "./jobs/reconcile";
 
 const app = createApp();
@@ -18,7 +19,7 @@ export const handleFetch = (request: Request, env: Cloudflare.Env, ctx: Executio
 // Três gatilhos (o plano gratuito permite 5). Cada INVOCAÇÃO tem o seu próprio limite de 50 chamadas (subrequests, D1 incluído),
 // por isso a recuperação e o envio à planilha rodam em invocações separadas, defasadas em 1 minuto:
 //   */5 * * * *                      → reconcile (pares fila↔vaga, fila de espera, avisos, tarefas Discord órfãs)
-//   1,6,11,…,56 * * * *              → envio à planilha (outbox)
+//   1,6,11,…,56 * * * *              → envio à planilha (outbox) e das notificações push
 //   0 6 * * *                        → limpeza diária (03:00 de Brasília)
 // Os textos ficam em worker/crons.ts e precisam ser IGUAIS aos de wrangler.jsonc (conferido por teste).
 export async function handleScheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
@@ -28,7 +29,17 @@ export async function handleScheduled(controller: ScheduledController, env: Clou
     return;
   }
   if (controller.cron === CRON_OUTBOX) {
-    ctx.waitUntil(processOutbox(e));
+    // planilha e push no mesmo gatilho; uma falha não derruba a outra
+    ctx.waitUntil(
+      (async () => {
+        await processOutbox(e).catch(() => undefined);
+        try {
+          await processPush(e);
+        } catch (err) {
+          console.error(JSON.stringify({ job: "push", internalError: err instanceof Error ? err.name : "Error" }));
+        }
+      })(),
+    );
     return;
   }
   ctx.waitUntil(

@@ -1,11 +1,11 @@
 // Cliente da API do site para as tarefas do Discord. Nunca registra a chave nem corpos de resposta.
 import type { BotConfig } from "../config.ts";
-import type { ApiResult, BotEvent, BotSettings, DiscordErrorCode, LeasedJob } from "./types.ts";
+import type { ApiResult, BotEvent, DiscordErrorCode, DivisionStructure, LeasedJob } from "./types.ts";
 
 export interface BotApiV2 {
-  settings(): Promise<ApiResult<BotSettings>>;
+  divisions(): Promise<ApiResult<Array<{ divisionId: number } & DivisionStructure>>>;
   leaseJobs(limit: number, botId: string): Promise<ApiResult<LeasedJob[]>>;
-  complete(id: number, leaseToken: string): Promise<ApiResult<null>>;
+  complete(id: number, leaseToken: string, result?: DivisionStructure): Promise<ApiResult<null>>;
   fail(id: number, leaseToken: string, errorCode: DiscordErrorCode): Promise<ApiResult<null>>;
   heartbeat(h: {
     startedAt: number;
@@ -16,7 +16,6 @@ export interface BotApiV2 {
   }): Promise<ApiResult<null>>;
   completeLink(code: string, discordUserId: string): Promise<ApiResult<{ code: string }>>;
   event(e: BotEvent): Promise<ApiResult<null>>;
-  welcomeReport(result: "SENT" | "FAILED", detail?: string): Promise<ApiResult<null>>;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -56,21 +55,13 @@ export function createApiV2(
   }
 
   return {
-    async settings() {
-      const r = await call<Partial<BotSettings>>("GET", "/bot/config");
+    async divisions() {
+      const r = await call<{ divisions?: Array<{ divisionId: number } & DivisionStructure> }>(
+        "GET",
+        "/bot/discord/divisions",
+      );
       if (!r.ok) return r;
-      const v = r.value ?? {};
-      if (typeof v.enabled !== "boolean") return { ok: false, status: 502 };
-      return {
-        ok: true,
-        value: {
-          enabled: v.enabled,
-          channelId: typeof v.channelId === "string" ? v.channelId : null,
-          text: typeof v.text === "string" ? v.text : null,
-          syncEnabled: v.syncEnabled !== false,
-          techLogEnabled: v.techLogEnabled !== false,
-        },
-      };
+      return { ok: true, value: Array.isArray(r.value?.divisions) ? r.value.divisions : [] };
     },
     async leaseJobs(limit, botId) {
       const r = await call<{ jobs?: LeasedJob[] }>(
@@ -80,7 +71,8 @@ export function createApiV2(
       if (!r.ok) return r;
       return { ok: true, value: Array.isArray(r.value?.jobs) ? r.value.jobs : [] };
     },
-    complete: async (id, leaseToken) => mapNull(await call("POST", `/bot/discord/jobs/${id}/complete`, { leaseToken })),
+    complete: async (id, leaseToken, result) =>
+      mapNull(await call("POST", `/bot/discord/jobs/${id}/complete`, result ? { leaseToken, result } : { leaseToken })),
     fail: async (id, leaseToken, errorCode) =>
       mapNull(await call("POST", `/bot/discord/jobs/${id}/fail`, { leaseToken, errorCode })),
     heartbeat: async (h) => mapNull(await call("POST", "/bot/discord/heartbeat", h)),
@@ -89,10 +81,6 @@ export function createApiV2(
       return r.ok ? { ok: true, value: { code: String(r.value?.code ?? "") } } : r;
     },
     event: async (e) => mapNull(await call("POST", "/bot/discord/events", e)),
-    welcomeReport: async (result, detail) =>
-      mapNull(
-        await call("POST", "/bot/welcome-report", detail ? { result, detail: detail.slice(0, 200) } : { result }),
-      ),
   };
 }
 

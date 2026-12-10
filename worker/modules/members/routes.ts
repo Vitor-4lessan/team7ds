@@ -10,6 +10,7 @@ import {
   divisionMoveSchema,
   divisionPatchSchema,
   flagsPatchSchema,
+  staffDiscordChangeSchema,
   memberPatchSchema,
   membersQuerySchema,
   staffEventsQuerySchema,
@@ -48,6 +49,16 @@ memberRoutes.patch(
       requirePermission(c, "founder"); // criar/remover Administrador é só do Fundador
       await svc.setAdminRole(c.env.DB, actor, id, body.admin === true);
     }
+    return c.json(OK);
+  },
+);
+
+memberRoutes.put(
+  "/manage/members/:id/discord",
+  permit("staff", { admin: ["manageMemberFlags"], subadmin: ["manageDivisionMemberFlags"] }),
+  async (c) => {
+    const body = await readBody(c, staffDiscordChangeSchema);
+    await svc.changeDiscordContact(c.env.DB, requireAuth(c), readId(c), body);
     return c.json(OK);
   },
 );

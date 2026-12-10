@@ -39,7 +39,7 @@ import type {
   PlayerFilter,
   SubadminPermission,
 } from "@shared/constants";
-import type { ApplicationApiBody, SettingsPatch } from "@shared/schemas";
+import type { AddContactBody, ApplicationApiBody, SettingsPatch } from "@shared/schemas";
 import { ApiError, NOTHING_CONFIRMED } from "./errors";
 
 export { ApiError } from "./errors";
@@ -196,6 +196,8 @@ export const api = {
     patch<Ok>(`/manage/members/${id}`, body),
   setFlags: (id: number, flags: Partial<Record<MemberFlag, boolean>>) =>
     put<{ flags: MemberFlags }>(`/manage/members/${id}/flags`, flags),
+  changeMemberDiscord: (id: number, body: { discordDisplay: string; discordUsername: string }) =>
+    put<Ok>(`/manage/members/${id}/discord`, body),
   confirmIntegration: (playerId: number) => post<Ok>(`/manage/players/${playerId}/integration`),
   requestTransfer: (id: number, body: { toDivisionId: number | null; note?: string | undefined }) =>
     post<Ok>(`/manage/members/${id}/transfer-request`, body),
@@ -251,6 +253,14 @@ export const api = {
 
   // Vínculo Discord (jogador)
   createLinkCode: () => post<DiscordLinkCode>("/me/discord/link-code"),
+  pushConfig: (endpoint: string | null) =>
+    get<{ enabled: boolean; publicKey: string | null; subscribed: boolean }>(
+      `/push/config${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`,
+    ),
+  pushSubscribe: (body: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    post<Ok>("/push/subscribe", body),
+  pushUnsubscribe: (endpoint: string) => post<Ok>("/push/unsubscribe", { endpoint }),
+  addContact: (body: AddContactBody) => post<Ok>("/me/contact", body),
   unlinkDiscord: (key: string) => post<Ok>("/me/discord/unlink", { key }),
 
   // Fundador

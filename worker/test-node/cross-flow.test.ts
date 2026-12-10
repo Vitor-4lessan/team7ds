@@ -32,7 +32,14 @@ const { ids } = parseIds(
   {
     roles: { community: ROLE.community, clan: ROLE.clan, admins: ROLE.admins, recruitment: ROLE.rec },
     divisions: { "1": { memberRoleId: ROLE.div1, subadminRoleId: ROLE.sub1, chatChannelId: "500000000000000001" } },
-    channels: { clanWelcome: "500000000000000003", adminChat: "500000000000000004", staffNotice: "500000000000000005" },
+    channels: {
+      serverWelcome: "500000000000000009",
+      clanWelcome: "500000000000000003",
+      clanWelcome2: "500000000000000010",
+      adminChat: "500000000000000004",
+      subadminChat: "500000000000000011",
+      staffNotice: "500000000000000005",
+    },
   },
   GUILD,
 );
@@ -65,6 +72,16 @@ class Discord implements DiscordPort {
   async canKick() {
     return true;
   }
+  async createDivisionStructure() {
+    return {
+      categoryId: "700000000000000001",
+      chatChannelId: "700000000000000002",
+      voiceChannelId: "700000000000000003",
+      memberRoleId: "700000000000000004",
+      subadminRoleId: "700000000000000005",
+    };
+  }
+  async deleteDivisionStructure() {}
 }
 
 const realFetch = globalThis.fetch;
@@ -112,8 +129,7 @@ function setup() {
       }
       if (u.pathname === "/api/bot/discord/link/complete")
         return json({ ok: true, ...(await completeLink(env, body.code, body.discordUserId)) });
-      if (u.pathname === "/api/bot/discord/heartbeat" || u.pathname === "/api/bot/welcome-report")
-        return json({ ok: true });
+      if (u.pathname === "/api/bot/discord/heartbeat") return json({ ok: true });
     } catch (e) {
       const err = e as { status?: number; message?: string };
       return json({ error: { message: err.message } }, err.status ?? 500);
@@ -123,11 +139,6 @@ function setup() {
   const exec: ExecDeps = {
     port: discord,
     ids,
-    settings: async () => {
-      const r = await api.settings();
-      return r.ok ? r.value : null;
-    },
-    reportWelcome: async () => undefined,
   };
   const loop = createLoop({
     api,
@@ -356,7 +367,7 @@ describe("fluxo cruzado: cadastro -> planilha -> aprovação -> divisão -> bot 
           payload: {},
           data: { identity: "UNRESOLVED" },
         },
-        { port: s.discord, ids, settings: async () => null, reportWelcome: async () => undefined },
+        { port: s.discord, ids },
       ),
     ).rejects.toMatchObject({ code: "IDENTITY_UNRESOLVED" });
   });

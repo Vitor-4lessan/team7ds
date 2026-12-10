@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { createApiV2 } from "./client.ts";
 import { execute, kickRecruitmentGuest, reconcileMember, type ExecDeps } from "./executor.ts";
 import { createGatewayHandlers } from "./gateway.ts";
-import { keyForRoleId, parseIds, roleIdFor } from "./ids.ts";
+import { keyForRoleId, mergeDivisionStructures, parseIds, roleIdFor } from "./ids.ts";
 import { handleLink } from "./link-command.ts";
 import { createLoop, mapError, nextDelayMs } from "./loop.ts";
 import { registrationNotice, render } from "./messages.ts";
 import type { DiscordPort } from "./ports.ts";
-import { DiscordError, type BotEvent, type LeasedJob } from "./types.ts";
+import { type BotEvent, type LeasedJob } from "./types.ts";
 
 const G = "100000000000000001";
 const R = {
@@ -25,7 +25,14 @@ const raw = {
     "1": { memberRoleId: R.div1, subadminRoleId: R.sub1, chatChannelId: "500000000000000001" },
     "2": { memberRoleId: R.div2, chatChannelId: "500000000000000002" },
   },
-  channels: { clanWelcome: "500000000000000003", adminChat: "500000000000000004", staffNotice: "500000000000000005" },
+  channels: {
+    clanWelcome: "500000000000000003",
+    adminChat: "500000000000000004",
+    staffNotice: "500000000000000005",
+    serverWelcome: "500000000000000009",
+    clanWelcome2: "500000000000000010",
+    subadminChat: "500000000000000011",
+  },
 };
 const { ids } = parseIds(raw, G);
 const U = "600000000000000001";
@@ -62,6 +69,21 @@ class FakePort implements DiscordPort {
   async canKick() {
     return this.kickable;
   }
+  created: Array<{ name: string; subadminChannelId?: string }> = [];
+  deleted: string[] = [];
+  async createDivisionStructure(o: { name: string; subadminChannelId?: string }) {
+    this.created.push(o);
+    return {
+      categoryId: "700000000000000001",
+      chatChannelId: "700000000000000002",
+      voiceChannelId: "700000000000000003",
+      memberRoleId: "700000000000000004",
+      subadminRoleId: "700000000000000005",
+    };
+  }
+  async deleteDivisionStructure(st: { categoryId: string }) {
+    this.deleted.push(st.categoryId);
+  }
 }
 
 const job = (
@@ -71,26 +93,9 @@ const job = (
 ): LeasedJob => ({ id: 1, kind, leaseToken: "tok-12345678", attempt: 1, payload, data });
 const rec = (o: Record<string, unknown>) =>
   job("RECONCILE_MEMBER", { identity: "CONFIRMED", discordUserId: U, recruitment: "REMOVE", ...o });
-function deps(
-  port: FakePort,
-  settings: Awaited<ReturnType<ExecDeps["settings"]>> = {
-    enabled: true,
-    channelId: "500000000000000009",
-    text: "Olá {usuario}!",
-    syncEnabled: true,
-    techLogEnabled: true,
-  },
-) {
-  const reports: string[] = [];
-  const d: ExecDeps = {
-    port,
-    ids,
-    settings: async () => settings,
-    reportWelcome: async (r) => {
-      reports.push(r);
-    },
-  };
-  return { d, reports };
+function deps(port: FakePort) {
+  const d: ExecDeps = { port, ids };
+  return { d };
 }
 
 describe("IDs do Discord", () => {
@@ -206,25 +211,41 @@ describe("expulsão de convidado reprovado", () => {
 });
 
 describe("mensagens", () => {
-  it("boas-vindas do servidor usa o texto e canal das configurações e relata SENT; desligada encerra sem enviar", async () => {
+  it("boas-vindas do servidor vai para o canal fixo do arquivo de IDs (sem tela manual)", async () => {
     const p = new FakePort();
-    const { d, reports } = deps(p);
+    const { d } = deps(p);
     await execute(job("SEND_MESSAGE", {}, { template: "SERVER_WELCOME", discordUserId: U }), d);
-    expect(p.sent[0]).toEqual({ ch: "500000000000000009", content: `Olá <@${U}>!`, mention: U });
-    expect(reports).toEqual(["SENT"]);
-    const off = new FakePort();
-    const o = deps(off, { enabled: false, channelId: null, text: null, syncEnabled: true, techLogEnabled: true });
-    await execute(job("SEND_MESSAGE", {}, { template: "SERVER_WELCOME", discordUserId: U }), o.d);
-    expect(off.sent).toEqual([]);
+    expect(p.sent[0]).toMatchObject({ ch: "500000000000000009", mention: U });
+    expect(p.sent[0]!.content).toContain(`<@${U}>`);
   });
-  it("falha de envio da boas-vindas relata FAILED e propaga o erro", async () => {
-    const p = new FakePort();
-    p.failOnSend = new DiscordError("MISSING_PERMISSIONS");
-    const { d, reports } = deps(p);
+  it("boas-vindas do servidor sem canal no arquivo: CONFIG_MISSING, nunca adivinha", async () => {
+    const { ids: sem } = parseIds({ ...raw, channels: {} }, G);
     await expect(
-      execute(job("SEND_MESSAGE", {}, { template: "SERVER_WELCOME", discordUserId: U }), d),
-    ).rejects.toMatchObject({ code: "MISSING_PERMISSIONS" });
-    expect(reports).toEqual(["FAILED"]);
+      execute(job("SEND_MESSAGE", {}, { template: "SERVER_WELCOME", discordUserId: U }), {
+        port: new FakePort(),
+        ids: sem,
+      }),
+    ).rejects.toMatchObject({ code: "CONFIG_MISSING" });
+  });
+  it("entrada no clã gera DUAS mensagens em DOIS canais; novo subadmin gera duas mensagens (divisão e chat dos subadmins)", async () => {
+    const p = new FakePort();
+    const { d } = deps(p);
+    await execute(job("SEND_MESSAGE", {}, { template: "CLAN_WELCOME", discordUserId: U }), d);
+    await execute(job("SEND_MESSAGE", {}, { template: "CLAN_WELCOME_2", discordUserId: U }), d);
+    await execute(
+      job("SUBADMIN_ROLE_NOTICE", {}, { template: "SUBADMIN_ROLE_NOTICE", discordUserId: U, divisionId: 1 }),
+      d,
+    );
+    await execute(
+      job("SUBADMIN_ROLE_NOTICE", {}, { template: "SUBADMIN_CHAT_NOTICE", discordUserId: U, divisionId: 1 }),
+      d,
+    );
+    expect(p.sent.map((x) => x.ch)).toEqual([
+      "500000000000000003",
+      "500000000000000010",
+      "500000000000000001",
+      "500000000000000011",
+    ]);
   });
   it("clã, divisão, administrador e subadmin vão para os canais certos, com UMA menção permitida", async () => {
     const p = new FakePort();
@@ -274,6 +295,62 @@ describe("mensagens", () => {
     expect(p.sent[0]!.mention).toBeNull();
     expect(registrationNotice({})).toContain("—");
     expect(render("{usuario} {usuario}", null)).toBe("alguém alguém");
+  });
+});
+
+describe("estrutura de divisão criada pelo bot", () => {
+  it("cria, devolve os IDs e já passa a valer para cargo e mensagem da divisão nova", async () => {
+    const p = new FakePort();
+    const { ids: mine } = parseIds(raw, G);
+    const d: ExecDeps = { port: p, ids: mine };
+    const out = await execute(job("DIVISION_CREATE", {}, { divisionId: 7, name: "Alfa" }), d);
+    expect(out).toMatchObject({ memberRoleId: "700000000000000004", subadminRoleId: "700000000000000005" });
+    expect(p.created).toEqual([{ name: "Alfa", subadminChannelId: "500000000000000011" }]);
+    expect(roleIdFor(mine, "DIVISION:7")).toBe("700000000000000004");
+    expect(roleIdFor(mine, "SUBADMIN:7")).toBe("700000000000000005");
+    await execute(job("SEND_MESSAGE", {}, { template: "DIVISION_WELCOME", discordUserId: U, divisionId: 7 }), d);
+    expect(p.sent[0]!.ch).toBe("700000000000000002");
+  });
+  it("sem nome da divisão: CONFIG_MISSING e nada é criado", async () => {
+    const p = new FakePort();
+    await expect(execute(job("DIVISION_CREATE", {}, { divisionId: 7 }), deps(p).d)).rejects.toMatchObject({
+      code: "CONFIG_MISSING",
+    });
+    expect(p.created).toEqual([]);
+  });
+  it("apaga a estrutura e esquece os IDs; sem IDs no payload não apaga nada", async () => {
+    const p = new FakePort();
+    const { ids: mine } = parseIds(raw, G);
+    const d: ExecDeps = { port: p, ids: mine };
+    const payload = {
+      divisionId: 1,
+      categoryId: "700000000000000001",
+      chatChannelId: "700000000000000002",
+      voiceChannelId: "700000000000000003",
+      memberRoleId: "700000000000000004",
+      subadminRoleId: "700000000000000005",
+    };
+    await execute(job("DIVISION_DELETE", {}, payload), d);
+    expect(p.deleted).toEqual(["700000000000000001"]);
+    expect(roleIdFor(mine, "DIVISION:1")).toBeNull();
+    await expect(execute(job("DIVISION_DELETE", {}, { divisionId: 2 }), d)).rejects.toMatchObject({
+      code: "CONFIG_MISSING",
+    });
+    expect(p.deleted).toHaveLength(1);
+  });
+  it("chaves de anotação (_comentario) e o exemplo sem divisões não geram divisão nem problema de divisão", () => {
+    const { ids: x, problems } = parseIds({ ...raw, divisions: { _comentario: "só uma nota" } }, G);
+    expect(Object.keys(x.divisions)).toEqual([]);
+    expect(problems.join(" ")).not.toMatch(/divis/i);
+  });
+  it("divisões do D1 entram no mapa, e o arquivo (escrito à mão) vale por cima", () => {
+    const { ids: mine } = parseIds(raw, G);
+    mergeDivisionStructures(mine, [
+      { divisionId: 9, memberRoleId: "700000000000000004", subadminRoleId: "700000000000000005" },
+      { divisionId: 1, memberRoleId: "799999999999999999" },
+    ]);
+    expect(roleIdFor(mine, "DIVISION:9")).toBe("700000000000000004");
+    expect(roleIdFor(mine, "DIVISION:1")).toBe(R.div1);
   });
 });
 

@@ -2,10 +2,13 @@
 const MAX = 1900;
 
 export const DEFAULT_TEXT = {
+  SERVER_WELCOME: "Bem-vindo(a) ao servidor, {usuario}! 👋 Leia as regras e fique à vontade.",
   CLAN_WELCOME: "Bem-vindo(a) ao clã, {usuario}! 🎉 Agora você faz parte da 7DS E-SPORTS.",
-  DIVISION_WELCOME: "{usuario} entrou na divisão! Seja bem-vindo(a) — qualquer dúvida, fale com a liderança.",
+  CLAN_WELCOME_2: "{usuario} é o(a) mais novo(a) integrante da 7DS E-SPORTS! Deem as boas-vindas. ⚔️",
+  DIVISION_WELCOME: "{usuario} entrou na divisão! Seja bem-vindo(a), qualquer dúvida, fale com a liderança.",
   ADMIN_ROLE_NOTICE: "{usuario} agora é Administrador(a) do clã. Revise as permissões que o Fundador liberou no site.",
   SUBADMIN_ROLE_NOTICE: "{usuario} agora é Subadministrador(a) desta divisão.",
+  SUBADMIN_CHAT_NOTICE: "{usuario} agora é Subadministrador(a) de uma divisão. Bem-vindo(a) ao chat dos subadmins!",
 } as const;
 
 export const render = (text: string, userId: string | null): string =>

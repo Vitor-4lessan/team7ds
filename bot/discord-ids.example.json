@@ -7,11 +7,14 @@
     "recruitment": ["REPLACE_ME", "REPLACE_ME", "REPLACE_ME", "REPLACE_ME", "REPLACE_ME"]
   },
   "divisions": {
-    "1": { "memberRoleId": "REPLACE_ME", "subadminRoleId": "REPLACE_ME", "chatChannelId": "REPLACE_ME" }
+    "_comentario": "Deixe vazio: as divisões (categoria, canais e cargos) são criadas pelo bot e guardadas no site."
   },
   "channels": {
-    "clanWelcome": "REPLACE_ME",
+    "serverWelcome": "REPLACE_ME (boas-vindas de quem ganha o cargo de membro do servidor)",
+    "clanWelcome": "REPLACE_ME (1ª mensagem de quem entra no clã)",
+    "clanWelcome2": "REPLACE_ME (2ª mensagem de quem entra no clã, outro canal)",
     "adminChat": "REPLACE_ME",
+    "subadminChat": "REPLACE_ME (chat dos subadmins; o cargo de subadmin de cada divisão nova ganha acesso)",
     "staffNotice": "REPLACE_ME",
     "techLog": "REPLACE_ME"
   }

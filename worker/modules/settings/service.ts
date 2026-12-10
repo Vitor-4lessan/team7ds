@@ -6,7 +6,7 @@ import { Frag, sqlf } from "../../db/sqlf";
 import type { AuthContext } from "../../env";
 import { systemEvent } from "../../lib/events";
 import { ApiError } from "../../lib/http-error";
-import { isoOrNull, now } from "../../lib/time";
+import { now } from "../../lib/time";
 import { parseAdminFields } from "../../lib/view";
 import { processWaitlist } from "../divisions/service";
 import { fillSlots } from "../evaluation/fill";
@@ -26,11 +26,6 @@ interface SettingsRow {
   discord_enabled: number;
   discord_invite_url: string;
   whatsapp_community_url: string;
-  welcome_enabled: number;
-  welcome_channel_id: string | null;
-  welcome_text: string | null;
-  welcome_last_result: string | null;
-  welcome_last_at: number | null;
   admin_visible_fields: string;
 }
 
@@ -48,11 +43,6 @@ export async function getSettings(d1: D1Database): Promise<ModSettings> {
     discordEnabled: r.discord_enabled === 1,
     discordInviteUrl: r.discord_invite_url,
     whatsappCommunityUrl: r.whatsapp_community_url,
-    welcomeEnabled: r.welcome_enabled === 1,
-    welcomeChannelId: r.welcome_channel_id,
-    welcomeText: r.welcome_text,
-    welcomeLastResult: r.welcome_last_result as ModSettings["welcomeLastResult"],
-    welcomeLastAt: isoOrNull(r.welcome_last_at),
     adminVisibleFields: parseAdminFields(r.admin_visible_fields),
     autoAllocationEnabled: r.auto_allocation_enabled === 1,
     discordSyncEnabled: r.discord_sync_enabled === 1,
@@ -73,9 +63,6 @@ const FIELDS: Field[] = [
   { key: "discordEnabled", column: "discord_enabled", kind: "bool" },
   { key: "discordInviteUrl", column: "discord_invite_url", kind: "text" },
   { key: "whatsappCommunityUrl", column: "whatsapp_community_url", kind: "text" },
-  { key: "welcomeEnabled", column: "welcome_enabled", kind: "bool" },
-  { key: "welcomeChannelId", column: "welcome_channel_id", kind: "text" },
-  { key: "welcomeText", column: "welcome_text", kind: "text" },
   { key: "autoAllocationEnabled", column: "auto_allocation_enabled", kind: "bool" },
   { key: "discordSyncEnabled", column: "discord_sync_enabled", kind: "bool" },
   { key: "msgServerWelcomeEnabled", column: "msg_server_welcome_enabled", kind: "bool" },
@@ -98,22 +85,6 @@ export async function patchSettings(d1: D1Database, actor: AuthContext, patch: S
     const before = current[f.column as keyof SettingsRow] as string | number | null;
     const after = f.kind === "bool" ? (incoming ? 1 : 0) : incoming === "" ? null : (incoming as string | null);
     if (before !== after) changes.push({ field: f, before, after });
-  }
-
-  // As boas-vindas só podem ser ligadas com canal e texto definidos.
-  const next = (col: keyof SettingsRow) => {
-    const c = changes.find((x) => x.field.column === col);
-    return c ? c.after : current[col];
-  };
-  if (next("welcome_enabled") === 1 && (!next("welcome_channel_id") || !next("welcome_text"))) {
-    const message = "Defina o canal e o texto antes de ligar as boas-vindas.";
-    throw new ApiError("VALIDATION_FAILED", {
-      message,
-      fields: {
-        ...(!next("welcome_channel_id") ? { welcomeChannelId: "Informe o canal." } : {}),
-        ...(!next("welcome_text") ? { welcomeText: "Informe o texto." } : {}),
-      },
-    });
   }
 
   if (changes.length === 0) return getSettings(d1);

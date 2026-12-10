@@ -45,6 +45,8 @@ export const EVENT_LABELS: Record<EventType, string> = {
   DIVISION_LEADERSHIP_REVIEW_REARMED: "Revisão de liderança rearmada",
   DISCORD_LINKED: "Discord vinculado",
   DISCORD_UNLINKED: "Discord desvinculado",
+  CONTACT_ADDED: "Contato adicionado",
+  DISCORD_CHANGED: "Discord trocado pela equipe",
   DISCORD_SYNC_QUEUED: "Sincronização do Discord enfileirada",
   DISCORD_SYNC_SUCCEEDED: "Sincronização do Discord concluída",
   DISCORD_SYNC_FAILED: "Falha na sincronização do Discord",

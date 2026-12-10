@@ -410,6 +410,16 @@ export const discordOutbox = sqliteTable("discord_outbox", {
   sentAt: integer("sent_at"),
 });
 
+export const discordDivisions = sqliteTable("discord_divisions", {
+  divisionId: integer("division_id").primaryKey(),
+  categoryId: text("category_id").notNull(),
+  chatChannelId: text("chat_channel_id").notNull(),
+  voiceChannelId: text("voice_channel_id").notNull(),
+  memberRoleId: text("member_role_id").notNull(),
+  subadminRoleId: text("subadmin_role_id").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
 export const botHeartbeat = sqliteTable("bot_heartbeat", {
   id: integer("id").primaryKey(),
   startedAt: integer("started_at"),

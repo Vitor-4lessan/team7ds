@@ -15,7 +15,6 @@ import type {
   PlayerFilter,
   Role,
   SheetStatus,
-  WelcomeResult,
 } from "@shared/constants";
 
 export type Tone = "neutral" | "info" | "ok" | "warn" | "danger" | "brand";
@@ -66,13 +65,6 @@ export const SHEET: Record<SheetStatus, Entry> = {
   FAILED: e("Com falha", "danger"),
   NOT_CONFIGURED: e("Não configurada", "neutral"),
 };
-/** Boas-vindas: resultado do bot, mais "desligada" e "ligada, sem relatório do bot". */
-export const WELCOME: Record<WelcomeResult | "OFF" | "NONE", Entry> = {
-  SENT: e("Enviada", "ok"),
-  FAILED: e("Falhou", "danger"),
-  OFF: e("Desativada", "neutral"),
-  NONE: e("Ainda sem envio", "neutral"),
-};
 export const ROLE: Record<Role | "FOUNDER", Entry> = {
   PLAYER: e("Jogador", "neutral"),
   ADMIN: e("Administrador", "info"),
@@ -86,7 +78,6 @@ export const AXES = {
   integration: INTEGRATION,
   slot: SLOT,
   sheet: SHEET,
-  welcome: WELCOME,
   role: ROLE,
 } as const;
 export type Axis = keyof typeof AXES;
@@ -96,8 +87,6 @@ export function statusEntry(axis: Axis, code: string | null | undefined): Entry 
   return code != null && Object.hasOwn(table, code) ? (table[code] as Entry) : UNKNOWN;
 }
 
-export const welcomeCode = (enabled: boolean, last: WelcomeResult | null): keyof typeof WELCOME =>
-  !enabled ? "OFF" : (last ?? "NONE");
 export const roleCode = (role: Role, isFounder: boolean): keyof typeof ROLE => (isFounder ? "FOUNDER" : role);
 
 // ----- Textos simples por código (plataformas, filtros, escopos) -----
@@ -210,6 +199,12 @@ export function playerEventText(ev: Pick<PlayerEventView, "type" | "detail">): s
       return "Seu Discord foi vinculado à conta.";
     case "DISCORD_UNLINKED":
       return "Seu Discord foi desvinculado da conta.";
+    case "CONTACT_ADDED":
+      return str(d, "contact") === "WHATSAPP"
+        ? "Você adicionou o WhatsApp à conta."
+        : "Você adicionou o Discord à conta.";
+    case "DISCORD_CHANGED":
+      return "A equipe trocou o Discord da sua conta. Gere um novo código para vincular o novo Discord.";
     default:
       return "Atualização no seu processo.";
   }

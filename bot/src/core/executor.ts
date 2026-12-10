@@ -2,13 +2,11 @@
 import { keyForRoleId, roleIdFor, removableRoleIds, type DiscordIds } from "./ids.ts";
 import { DEFAULT_TEXT, registrationNotice, render } from "./messages.ts";
 import type { DiscordPort } from "./ports.ts";
-import { DiscordError, type BotSettings, type LeasedJob } from "./types.ts";
+import { DiscordError, type DivisionStructure, type LeasedJob } from "./types.ts";
 
 export interface ExecDeps {
   port: DiscordPort;
   ids: DiscordIds;
-  settings: () => Promise<BotSettings | null>;
-  reportWelcome: (result: "SENT" | "FAILED", detail?: string) => Promise<unknown>;
 }
 
 const REASON = "Team7DS: sincronização automática";
@@ -87,7 +85,7 @@ export async function sendTemplate(job: LeasedJob, d: ExecDeps): Promise<void> {
   const template =
     job.kind === "ADMIN_ROLE_NOTICE"
       ? "ADMIN_ROLE_NOTICE"
-      : job.kind === "SUBADMIN_ROLE_NOTICE"
+      : job.kind === "SUBADMIN_ROLE_NOTICE" && job.payload["template"] !== "SUBADMIN_CHAT_NOTICE"
         ? "SUBADMIN_ROLE_NOTICE"
         : String(job.payload["template"] ?? "");
   const division = typeof divisionId === "number" ? d.ids.divisions[String(divisionId)] : undefined;
@@ -95,17 +93,17 @@ export async function sendTemplate(job: LeasedJob, d: ExecDeps): Promise<void> {
   let channel: string | undefined;
   let text: string;
   switch (template) {
-    case "SERVER_WELCOME": {
-      const s = await d.settings();
-      if (!s) throw new DiscordError("NETWORK");
-      if (!s.enabled || !s.channelId || !s.text) return; // desligada: encerra sem enviar (idempotente)
-      channel = s.channelId;
-      text = s.text;
+    case "SERVER_WELCOME":
+      channel = d.ids.channels.serverWelcome;
+      text = DEFAULT_TEXT.SERVER_WELCOME;
       break;
-    }
     case "CLAN_WELCOME":
       channel = d.ids.channels.clanWelcome;
       text = DEFAULT_TEXT.CLAN_WELCOME;
+      break;
+    case "CLAN_WELCOME_2":
+      channel = d.ids.channels.clanWelcome2;
+      text = DEFAULT_TEXT.CLAN_WELCOME_2;
       break;
     case "DIVISION_WELCOME":
       channel = division?.chatChannelId;
@@ -119,18 +117,47 @@ export async function sendTemplate(job: LeasedJob, d: ExecDeps): Promise<void> {
       channel = division?.chatChannelId;
       text = DEFAULT_TEXT.SUBADMIN_ROLE_NOTICE;
       break;
+    case "SUBADMIN_CHAT_NOTICE":
+      channel = d.ids.channels.subadminChat;
+      text = DEFAULT_TEXT.SUBADMIN_CHAT_NOTICE;
+      break;
     default:
       throw new DiscordError("CONFIG_MISSING", "modelo desconhecido");
   }
   if (!channel) throw new DiscordError("CONFIG_MISSING", `canal de ${template} sem ID`);
-  try {
-    await d.port.sendMessage(channel, render(text, userId), userId);
-    if (template === "SERVER_WELCOME") await d.reportWelcome("SENT");
-  } catch (e) {
-    if (template === "SERVER_WELCOME")
-      await d.reportWelcome("FAILED", e instanceof DiscordError ? e.code : "SEND_FAILED");
-    throw e;
-  }
+  await d.port.sendMessage(channel, render(text, userId), userId);
+}
+
+/** Cria categoria, 2 canais e 2 cargos da divisão; devolve os IDs para o site guardar. */
+export async function createDivisionJob(job: LeasedJob, d: ExecDeps): Promise<DivisionStructure> {
+  const divisionId = job.payload["divisionId"];
+  const name = job.payload["name"];
+  if (typeof divisionId !== "number" || typeof name !== "string" || !name.trim())
+    throw new DiscordError("CONFIG_MISSING", "divisão sem nome");
+  const s = await d.port.createDivisionStructure({
+    name: name.trim(),
+    ...(d.ids.channels.subadminChat ? { subadminChannelId: d.ids.channels.subadminChat } : {}),
+  });
+  // o mapa em memória já vale para as próximas tarefas (cargo e mensagens da divisão)
+  d.ids.divisions[String(divisionId)] = { ...s };
+  return s;
+}
+
+export async function deleteDivisionJob(job: LeasedJob, d: ExecDeps): Promise<void> {
+  const p = job.payload;
+  const str = (k: string): string => (typeof p[k] === "string" ? (p[k] as string) : "");
+  const divisionId = p["divisionId"];
+  const s: DivisionStructure = {
+    categoryId: str("categoryId"),
+    chatChannelId: str("chatChannelId"),
+    voiceChannelId: str("voiceChannelId"),
+    memberRoleId: str("memberRoleId"),
+    subadminRoleId: str("subadminRoleId"),
+  };
+  if (typeof divisionId !== "number" || Object.values(s).some((v) => !v))
+    throw new DiscordError("CONFIG_MISSING", "IDs da divisão ausentes");
+  await d.port.deleteDivisionStructure(s);
+  delete d.ids.divisions[String(divisionId)];
 }
 
 export async function registrationNoticeJob(job: LeasedJob, d: ExecDeps): Promise<void> {
@@ -139,21 +166,26 @@ export async function registrationNoticeJob(job: LeasedJob, d: ExecDeps): Promis
   await d.port.sendMessage(channel, registrationNotice(job.data), null);
 }
 
-export async function execute(job: LeasedJob, d: ExecDeps): Promise<void> {
+export async function execute(job: LeasedJob, d: ExecDeps): Promise<DivisionStructure | undefined> {
   switch (job.kind) {
     case "RECONCILE_MEMBER":
       await reconcileMember(job, d);
-      return;
+      return undefined;
     case "KICK_RECRUITMENT_GUEST":
       await kickRecruitmentGuest(job, d);
-      return;
+      return undefined;
     case "SEND_MESSAGE":
     case "ADMIN_ROLE_NOTICE":
     case "SUBADMIN_ROLE_NOTICE":
       await sendTemplate(job, d);
-      return;
+      return undefined;
     case "REGISTRATION_NOTICE":
       await registrationNoticeJob(job, d);
-      return;
+      return undefined;
+    case "DIVISION_CREATE":
+      return createDivisionJob(job, d);
+    case "DIVISION_DELETE":
+      await deleteDivisionJob(job, d);
+      return undefined;
   }
 }

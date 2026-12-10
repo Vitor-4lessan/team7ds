@@ -30,7 +30,7 @@ test.beforeAll(async () => {
   makeMember(A.uid);
 });
 
-test("[#01] Home deslogado: fundo animado, botões na ordem certa, sem Discord/WhatsApp, só TikTok e Instagram", async ({
+test("[#01] Home deslogado: fundo animado, botões na ordem certa, sem Discord/WhatsApp, só TikTok", async ({
   page,
 }) => {
   await page.goto("/");
@@ -44,7 +44,7 @@ test("[#01] Home deslogado: fundo animado, botões na ordem certa, sem Discord/W
 
   const footer = page.locator("footer");
   await expect(footer.getByRole("link", { name: /TikTok/ })).toBeVisible();
-  await expect(footer.getByRole("link", { name: /Instagram/ })).toBeVisible();
+  await expect(footer.getByRole("link", { name: /Instagram/ })).toHaveCount(0); // o clã não usa mais Instagram
   await expect(footer).not.toContainText(/discord|whatsapp/i);
   expect(
     await page.locator('a[href*="discord"], a[href*="whatsapp"], a[href*="wa.me"]').count(),
@@ -598,7 +598,7 @@ test("[#18] Resumo: o Admin com a exceção pausa o recrutamento; visitante vê 
   });
 });
 
-test("[#19] Integrações (Fundador): Planilha 'Não configurada' e boas-vindas desativadas (normal)", async ({
+test("[#19] Integrações (Fundador): Planilha 'Não configurada' (normal) e sem seção de boas-vindas manual", async ({
   browser,
   watch,
 }) => {
@@ -606,7 +606,7 @@ test("[#19] Integrações (Fundador): Planilha 'Não configurada' e boas-vindas 
     const f = (await open(F.uid)).page;
     await f.goto("/gestao/integracoes");
     await expect(f.getByText("Não configurada").first()).toBeVisible();
-    await expect(f.getByText("Desativada").first()).toBeVisible();
+    await expect(f.getByText(/boas-vindas/i)).toHaveCount(0);
   });
 });
 

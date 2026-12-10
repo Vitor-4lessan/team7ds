@@ -88,8 +88,8 @@ export function createLoop(deps: LoopDeps) {
     let done = 0;
     for (const job of leased.value) {
       try {
-        await execute(job, deps.exec);
-        const r = await deps.api.complete(job.id, job.leaseToken);
+        const result = await execute(job, deps.exec);
+        const r = await deps.api.complete(job.id, job.leaseToken, result);
         if (!r.ok)
           log.warn(
             `Tarefa ${job.id} executada, mas a API não aceitou a conclusão (status ${r.status}); ela será reentregue e é idempotente.`,

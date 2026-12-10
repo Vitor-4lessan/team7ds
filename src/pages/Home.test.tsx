@@ -62,10 +62,7 @@ describe("Home", () => {
     const footer = screen.getByRole("contentinfo");
     expect(within(footer).queryByText(/discord|whatsapp/i)).toBeNull();
     const social = within(screen.getByRole("region", { name: "REDES SOCIAIS" })).getAllByRole("link");
-    expect(social.map((a) => a.getAttribute("href"))).toEqual([
-      "https://tiktok.com/@team_7.d.s/",
-      "https://instagram.com/team_7.d.s/",
-    ]);
+    expect(social.map((a) => a.getAttribute("href"))).toEqual(["https://www.tiktok.com/@team7ds.bs/"]);
     const footerLinks = within(footer).getAllByRole("link");
     const external = footerLinks.filter((a) => /^https?:/.test(a.getAttribute("href") ?? ""));
     // os únicos links internos do rodapé são os documentos do site (Privacidade, Termos, Contato)

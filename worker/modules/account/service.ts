@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { MeEvaluation, MeResponse, Page, PlayerEventView } from "../../../shared/api-types";
 import { playerCode } from "../../../shared/code";
-import type { applicationApiSchema } from "../../../shared/schemas";
+import type { AddContactBody, applicationApiSchema } from "../../../shared/schemas";
 import { whatsappDigits } from "../../../shared/schemas";
 import { CONFIG } from "../../config";
 import { getDb, schema } from "../../db/client";
@@ -256,6 +256,15 @@ export async function buildMe(d1: D1Database, auth: AuthContext): Promise<MeResp
     d1,
     sqlf`SELECT count(*) AS n FROM events WHERE player_id = ${p.id} AND player_visible = 1 AND at > ${p.noticesSeenAt}`,
   );
+  const contact = await queryFirst<{
+    discord_display: string | null;
+    discord_username: string | null;
+    whatsapp_name: string | null;
+    whatsapp_number: string | null;
+  }>(
+    d1,
+    sqlf`SELECT discord_display, discord_username, whatsapp_name, whatsapp_number FROM players WHERE id = ${p.id}`,
+  );
 
   return {
     id: p.id,
@@ -279,6 +288,16 @@ export async function buildMe(d1: D1Database, auth: AuthContext): Promise<MeResp
       linked: link?.linked === 1,
       linkedAt: link?.at ? iso(link.at) : null,
       syncStatus: (link?.sync ?? "NOT_LINKED") as MeResponse["discord"]["syncStatus"],
+    },
+    contacts: {
+      discord:
+        contact?.discord_username || contact?.discord_display
+          ? { display: contact?.discord_display ?? "", username: contact?.discord_username ?? "" }
+          : null,
+      whatsapp:
+        contact?.whatsapp_number || contact?.whatsapp_name
+          ? { name: contact?.whatsapp_name ?? "", number: contact?.whatsapp_number ?? "" }
+          : null,
     },
     notificationsUnread: auth.isStaff ? await unreadCount(d1, auth) : 0,
     unseenNotices: unseen?.n ?? 0,
@@ -355,4 +374,74 @@ export async function markJoined(d1: D1Database, auth: AuthContext): Promise<voi
     sqlf`UPDATE attempts SET joined_marked_at = ${t} WHERE id = ${attempt.id}`,
     eventFor({ type: "DISCORD_JOINED_MARKED", at: t }, forPlayerId(auth.player.id)),
   ]);
+}
+
+// ---------------------------------------------------------------------------
+// Incluir depois o contato que faltava (Perfil)
+// ---------------------------------------------------------------------------
+
+const HOUR_MS = 3_600_000;
+const ADD_CONTACT_MAX_PER_HOUR = 5;
+
+/**
+ * O membro (aprovado ou que passou direto) inclui o contato que não escolheu no cadastro: Discord OU WhatsApp, os dois campos
+ * do bloco, reconfirmando a senha. Não troca um contato já informado (trocar o Discord é com a administração). Depois de incluir o
+ * Discord, o vínculo continua sendo feito pelo código (`/vincular`).
+ */
+export async function addContact(env: Bindings, auth: AuthContext, body: AddContactBody): Promise<void> {
+  const d1 = env.DB;
+  const id = auth.player.id;
+  const me = await queryFirst<{
+    auth_salt: string;
+    auth_hash: string;
+    comm_platform: string;
+    member_status: string;
+  }>(d1, sqlf`SELECT auth_salt, auth_hash, comm_platform, member_status FROM players WHERE id = ${id}`);
+  if (!me) throw new ApiError("NOT_FOUND");
+
+  const key = `contactadd:${id}`;
+  const early = await lockedFor(d1, [key]);
+  if (early > 0) throw rateLimited(early);
+  const r = await reserveAttempts(d1, [{ key, limit: ADD_CONTACT_MAX_PER_HOUR, windowMs: HOUR_MS, lockMs: HOUR_MS }]);
+  if (r.wait > 0) throw rateLimited(r.wait);
+
+  const ok = timingSafeEqual(await hashKey(env.PEPPER, me.auth_salt, body.key), me.auth_hash);
+  if (!ok) throw new ApiError("INVALID_CREDENTIALS", { message: "Senha incorreta." });
+  if (me.member_status !== "ACTIVE" && me.member_status !== "INACTIVE")
+    throw new ApiError("FORBIDDEN", {
+      message: "Você poderá incluir o outro contato depois que for aprovado(a) e entrar no clã.",
+    });
+
+  const wantsDiscord = Boolean(body.discordDisplay || body.discordUsername);
+  const already = wantsDiscord
+    ? me.comm_platform === "DISCORD" || me.comm_platform === "BOTH"
+    : me.comm_platform === "WHATSAPP" || me.comm_platform === "BOTH";
+  if (already)
+    throw new ApiError("CONFLICT", {
+      message: wantsDiscord
+        ? "Você já informou o Discord. Para trocar, peça à administração."
+        : "Você já informou o WhatsApp.",
+    });
+
+  const at = now();
+  await runBatch(d1, [
+    guardStmt(
+      sqlf`(SELECT comm_platform FROM players WHERE id = ${id}) = ${me.comm_platform}
+           AND (SELECT member_status FROM players WHERE id = ${id}) IN ('ACTIVE', 'INACTIVE')`,
+    ),
+    wantsDiscord
+      ? sqlf`UPDATE players SET comm_platform = 'BOTH', discord_display = ${body.discordDisplay ?? null},
+                              discord_username = ${body.discordUsername ?? null} WHERE id = ${id}`
+      : sqlf`UPDATE players SET comm_platform = 'BOTH', whatsapp_name = ${body.whatsappName ?? null},
+                              whatsapp_number = ${whatsappDigits(body.whatsappNumber ?? "")} WHERE id = ${id}`,
+    eventFor(
+      { type: "CONTACT_ADDED", at, actorId: id, detail: { contact: wantsDiscord ? "DISCORD" : "WHATSAPP" } },
+      forPlayerId(id),
+    ),
+  ]).catch((e: unknown) => {
+    if (e instanceof ApiError && e.code === "STATE_CHANGED")
+      throw new ApiError("CONFLICT", { message: "Seus contatos mudaram agora há pouco. Recarregue a página." });
+    throw e;
+  });
+  await r.refund();
 }

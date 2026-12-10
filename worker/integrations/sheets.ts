@@ -260,7 +260,10 @@ async function buildDivisions(d1: D1Database, ids: number[]): Promise<Map<number
 
 /** Corpo assinado: { ts, payload (texto JSON), sig = hex(HMAC(secret, ts + "." + payload)) }. */
 export async function signBody(secret: string, items: SheetItemPayload[], ts = Date.now()) {
-  const payload = JSON.stringify({ items });
+  const payload = JSON.stringify({ items }).replace(
+    /[\u0080-\uffff]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  ); // só ASCII: o Apps Script não depende do charset
   return { ts, payload, sig: await hmacHex(secret, `${ts}.${payload}`) };
 }
 

@@ -95,9 +95,8 @@ const arr = (name) => {
   const m = c.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const;`));
   return m ? [...m[1].matchAll(/"([A-Za-z_]+)"/g)].map((x) => x[1]) : [];
 };
-const sql = read(
-  migs.at(-1) ? `migrations/${migs.find((f) => f.startsWith("0002")) ?? migs.at(-1)}` : "migrations/0002.sql",
-);
+// Migrações posteriores podem redefinir um CHECK: lê todas e vale a última definição.
+const sql = migs.map((f) => read(`migrations/${f}`)).join("\n");
 for (const [name, table] of [
   ["ADMIN_PERMISSIONS", "apd_code_ck"],
   ["SUBADMIN_PERMISSIONS", "dsg_code_ck"],
@@ -105,7 +104,7 @@ for (const [name, table] of [
   ["DISCORD_JOB_KINDS", "dob_kind_ck"],
 ]) {
   const ts = arr(name).sort().join(",");
-  const m = sql.match(new RegExp(`CONSTRAINT "${table}" CHECK\\("[a-z_]+" IN \\(([^)]*)\\)`));
+  const m = [...sql.matchAll(new RegExp(`CONSTRAINT "${table}" CHECK\\("[a-z_]+" IN \\(([^)]*)\\)`, "g"))].at(-1);
   const db = m
     ? [...m[1].matchAll(/'([A-Za-z_]+)'/g)]
         .map((x) => x[1])

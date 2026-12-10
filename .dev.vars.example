@@ -4,3 +4,7 @@ SHEETS_HMAC_SECRET=
 BOT_API_KEY=
 # Opcional; sem isto a planilha fica "Não configurada".
 SHEETS_WEBAPP_URL=
+# Opcional (push no navegador): gere com `node scripts/gen-vapid.mjs`. Sem isto o push fica desligado.
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=

@@ -5,7 +5,7 @@
 // para achar erros/travamentos e comparar versões, NÃO para prometer latência de produção.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -14,17 +14,19 @@ const PORT = Number(process.env.E2E_PORT ?? 5199);
 const BASE = `http://127.0.0.1:${PORT}`;
 const N = Number(process.argv[2] ?? 120);
 const ROUNDS = Number(process.argv[3] ?? 10);
-if (!existsSync(path.join(ROOT, "dist/team7ds/index.js"))) {
-  console.error("rode o build antes");
-  process.exit(2);
-}
+// Chama os programas pelo próprio Node: funciona no Windows (sem `npx.cmd`) e permite encerrar o servidor de verdade.
+const VITE = path.join(ROOT, "node_modules/vite/bin/vite.js");
+const WRANGLER = path.join(ROOT, "node_modules/wrangler/bin/wrangler.js");
+// Sempre gera o build: `npm run build` apaga o redirecionamento que o `vite preview` precisa.
+const build = spawnSync(process.execPath, [VITE, "build"], { cwd: ROOT, stdio: "inherit" });
+if (build.status !== 0) process.exit(2);
 
 // Banco local NOVO (só .wrangler/e2e-state): migrações reais + 120 jogadores, 6 divisões, 40 eventos por jogador e 1 sessão por jogador.
 const STATE = path.join(ROOT, ".wrangler/e2e-state");
 rmSync(STATE, { recursive: true, force: true });
 const mig = spawnSync(
-  "npx",
-  ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", ".wrangler/e2e-state"],
+  process.execPath,
+  [WRANGLER, "d1", "migrations", "apply", "DB", "--local", "--persist-to", ".wrangler/e2e-state"],
   { cwd: ROOT, encoding: "utf8" },
 );
 if (mig.status !== 0) {
@@ -63,11 +65,15 @@ const tokens = [];
   db.close();
 }
 
-const server = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], {
-  cwd: ROOT,
-  stdio: "ignore",
-  env: { ...process.env, CI: "1", T7_E2E: "1" },
-});
+const server = spawn(
+  process.execPath,
+  [VITE, "preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"],
+  {
+    cwd: ROOT,
+    stdio: "ignore",
+    env: { ...process.env, CI: "1", T7_E2E: "1" },
+  },
+);
 const stop = () => {
   try {
     server.kill("SIGTERM");
